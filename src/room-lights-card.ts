@@ -82,6 +82,8 @@ interface Room {
 
 /** Under this card width the full layout's padding is 12 px, as on every card. */
 const NARROW_PX = 400;
+/** A 28 px button of the line layout and the 8 px gap after it, which the bar gets back when the button goes. */
+const LINE_BUTTON_PX = 36;
 
 /** Room for a measure read in fractions of a pixel, smaller than the 1/64 px a browser lays out in. */
 const SLACK_PX = 0.01;
@@ -126,6 +128,8 @@ export class RoomLightsCard extends LitElement {
     @state() private column = 0;
     /** The unavailable lights whose bars have room only for the mark's icon beside their names, as last measured. */
     @state() private shortMarks = new Set<string>();
+    /** How many of a single light's buttons the line layout leaves out for its name: none, the power button, or both. */
+    @state() private lineDrop = 0;
     /** A line of pills being dragged sideways with a mouse, and whether it has moved, which keeps the drag from clicking. */
     private lineDrag?: { line: HTMLElement; x: number; left: number; moved: boolean; pointer: number };
     private lineDragged = false;
@@ -182,6 +186,7 @@ export class RoomLightsCard extends LitElement {
     /** The rows are the card's only height, so the layout tab can't change them. The full layout is a whole section. */
     public getGridOptions(): Record<string, number> {
         const rows = this.rows();
+        if (this.kind() === "line") return { columns: 12, min_columns: 12, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 };
         return this.kind() === "compact"
             ? { columns: 6, min_columns: 6, rows, min_rows: rows, max_rows: rows }
             : { columns: 12, min_columns: 12, max_columns: 12, rows, min_rows: rows, max_rows: rows };
@@ -193,7 +198,7 @@ export class RoomLightsCard extends LitElement {
 
     /** The rows the card's parts take, from its config, and in the full layout from which tiles take both columns. */
     private rows(): number {
-        if (!this.config) return 1;
+        if (!this.config || this.kind() === "line") return 1;
         const room = this.room();
         const empty = !room.ids.length && !room.scenes.length;
         if (this.kind() === "compact") {
@@ -319,6 +324,7 @@ export class RoomLightsCard extends LitElement {
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
         if (!card?.offsetWidth) return;
         this.measureMarks(card);
+        if (this.kind() === "line") this.measureLine(card);
         if (this.kind() !== "full") return;
         const narrow = card.offsetWidth < NARROW_PX;
         if (narrow !== this.narrow) this.narrow = narrow;
@@ -344,6 +350,31 @@ export class RoomLightsCard extends LitElement {
             if (need > room + SLACK_PX) short.add(bar.dataset.key ?? "");
         }
         if (short.size !== this.shortMarks.size || [...short].some((key) => !this.shortMarks.has(key))) this.shortMarks = short;
+    }
+
+    /**
+     * A single light's name in the line layout keeps its whole width by leaving out the power button, then the cog, and
+     * only then is cut. It is measured against the bar with its brightest value shown, so the buttons don't come and go
+     * as the light is switched.
+     */
+    private measureLine(card: HTMLElement): void {
+        const bar = card.querySelector<HTMLElement>(":scope > .bar");
+        const name = bar?.querySelector<HTMLElement>(".bar-name");
+        if (!bar || !name) {
+            if (this.lineDrop) this.lineDrop = 0;
+            return;
+        }
+        const style = getComputedStyle(bar);
+        const probe = document.createElement("span");
+        probe.className = "value";
+        probe.textContent = this.percent(100);
+        bar.append(probe);
+        const value = probe.offsetWidth;
+        probe.remove();
+        const room = bar.clientWidth - px(style.paddingLeft) - px(style.paddingRight) - this.lineDrop * LINE_BUTTON_PX;
+        const need = textWidth(name) + px(style.columnGap) + value - SLACK_PX;
+        const drop = need <= room ? 0 : need <= room + LINE_BUTTON_PX ? 1 : 2;
+        if (drop !== this.lineDrop) this.lineDrop = drop;
     }
 
     /**
@@ -382,6 +413,11 @@ export class RoomLightsCard extends LitElement {
         const room = this.room();
         const compact = this.kind() === "compact";
         const empty = !room.ids.length && !room.scenes.length;
+        if (this.kind() === "line") {
+            return html`<ha-card class="line-layout drop-${this.lineDrop}" style="height: ${heightOf(1)}px"
+                >${this.lineRow(room, empty)}</ha-card
+            >`;
+        }
         const classes = [compact ? "compact" : "full", !compact && this.narrow ? "narrow" : ""].join(" ");
         return html`
             <ha-card class=${classes} style="height: ${heightOf(this.rows())}px">
@@ -394,31 +430,79 @@ export class RoomLightsCard extends LitElement {
         `;
     }
 
-    /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
-    private header(room: Room, compact: boolean): TemplateResult {
+    private cardName(): string {
         const config = this.config!;
         const area = config.area ? this.hass?.areas?.[config.area] : undefined;
-        const name = config.name || area?.name || this.text("common.lights");
+        return config.name || area?.name || this.text("common.lights");
+    }
+
+    /** The room's icon, which turns its lights on and off, in the colour of the first light that is on. */
+    private disc(room: Room): TemplateResult {
+        const config = this.config!;
+        const area = config.area ? this.hass?.areas?.[config.area] : undefined;
         const icon = config.icon || area?.icon || DEFAULT_ICON;
         const state = roomState(this.hass!, room.ids);
         const on = state.on > 0;
-        const lit = on ? `--look-state: ${state.color ?? "var(--state-light-active-color, #ff9800)"}` : "";
         const label = this.text(on ? "common.turn_off" : "common.turn_on");
+        return room.ids.length
+            ? html`<button
+                  class="look-disc room"
+                  style=${this.litStyle(state)}
+                  title=${label}
+                  aria-label=${label}
+                  @click=${() => this.toggleRoom(room.ids, on)}
+              >
+                  <ha-icon .icon=${icon}></ha-icon>
+              </button>`
+            : html`<span class="look-disc"><ha-icon .icon=${icon}></ha-icon></span>`;
+    }
+
+    private litStyle(state: { on: number; color?: string }): string {
+        return state.on > 0 ? `--look-state: ${state.color ?? "var(--state-light-active-color, #ff9800)"}` : "";
+    }
+
+    /**
+     * The line layout, one row of a sections view. A single dimmable light is its power button, cog and bar, with the
+     * card's name in the bar. Several lights are the title with the status under it. Then every scene at the right, on a
+     * strip that scrolls sideways when they don't all fit, and Adaptive Lighting at the end.
+     */
+    private lineRow(room: Room, empty: boolean): TemplateResult {
+        const config = this.config!;
+        const name = this.cardName();
+        const solo = room.ids.length === 1 && room.bars.length === 1 ? room.bars[0] : undefined;
+        const scenes = room.scenes.length ? this.line(room.scenes.map((scene) => this.sceneButton(scene))) : nothing;
+        const adaptive = config.adaptive_lighting ? this.adaptiveButton(false) : nothing;
+        if (solo) {
+            return html`${this.disc(room)}${this.powerButton(solo, room)}${this.cogButton(solo, room)}${this.bar(solo, name, room)}${scenes}${adaptive}`;
+        }
+        const state = roomState(this.hass!, room.ids);
         return html`
-            <div class="look-header">
+            ${this.disc(room)}
+            <div class="line-title">
+                <div class="look-title" title=${name}>${name}</div>
                 ${
                     room.ids.length
-                        ? html`<button
-                              class="look-disc room"
-                              style=${lit}
-                              title=${label}
-                              aria-label=${label}
-                              @click=${() => this.toggleRoom(room.ids, on)}
-                          >
-                              <ha-icon .icon=${icon}></ha-icon>
-                          </button>`
-                        : html`<span class="look-disc"><ha-icon .icon=${icon}></ha-icon></span>`
+                        ? html`<div class="line-status ${this.allUnavailable(room.ids) ? "warning" : ""}">
+                              ${this.status(room.ids, state.on)}
+                          </div>`
+                        : nothing
                 }
+            </div>
+            ${empty ? html`<div class="message">${this.text("common.empty")}</div>` : nothing}
+            <span class="line-end"></span>${empty ? nothing : scenes}${adaptive}
+        `;
+    }
+
+    /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
+    private header(room: Room, compact: boolean): TemplateResult {
+        const config = this.config!;
+        const name = this.cardName();
+        const state = roomState(this.hass!, room.ids);
+        const on = state.on > 0;
+        const lit = this.litStyle(state);
+        return html`
+            <div class="look-header">
+                ${this.disc(room)}
                 <div class="look-title" title=${name}>${name}</div>
                 ${!compact && config.adaptive_lighting ? this.adaptiveButton(false) : nothing}
                 ${
@@ -1023,6 +1107,94 @@ export class RoomLightsCard extends LitElement {
 
                 .adaptive.on {
                     color: var(--primary-color);
+                }
+
+                /* The line layout: one 56 px row, 12 px at its sides, its buttons 28 px as the full layout's rows. */
+                ha-card.line-layout {
+                    flex-direction: row;
+                    align-items: center;
+                    gap: 8px;
+                    padding: 0 12px;
+                }
+
+                .line-layout .icon-button {
+                    width: 28px;
+                    height: 28px;
+                    --mdc-icon-size: 18px;
+                }
+
+                .line-layout .power,
+                .line-layout .cog {
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                }
+
+                .line-layout .power.on {
+                    background: color-mix(in srgb, var(--light-color) 16%, transparent);
+                }
+
+                .line-layout.drop-1 .power,
+                .line-layout.drop-2 .power,
+                .line-layout.drop-2 .cog {
+                    display: none;
+                }
+
+                .line-layout > .bar {
+                    flex: 1 1 0;
+                }
+
+                /* The title keeps its whole width up to 60 % of the card, and the scenes scroll in what is left. */
+                .line-title {
+                    flex: none;
+                    max-width: 60%;
+                    min-width: 0;
+                    display: flex;
+                    flex-direction: column;
+                }
+
+                .line-layout .look-title {
+                    font-size: 16px;
+                    line-height: 20px;
+                }
+
+                .line-status {
+                    font-size: 12px;
+                    line-height: 16px;
+                    color: var(--secondary-text-color);
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+
+                .line-status.warning {
+                    color: var(--warning);
+                }
+
+                .line-layout .line {
+                    flex: 0 1 auto;
+                    min-width: 0;
+                    gap: 0;
+                    margin-inline: 0;
+                    padding-inline: 0;
+                    --fade-end: 16px;
+                }
+
+                .line-layout .line.scrolled {
+                    --fade-start: 16px;
+                }
+
+                .line-layout .line.at-end {
+                    --fade-end: 0px;
+                }
+
+                .line-end {
+                    margin-inline-start: auto;
+                }
+
+                .line-layout .message {
+                    min-width: 0;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
                 }
 
                 /* A row: the power button and the cog, always on their discs as the row's own buttons, the bar, the scenes. */

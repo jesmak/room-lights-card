@@ -18,7 +18,7 @@ export interface SceneConfig {
     position?: string;
 }
 
-export const LAYOUTS = ["full", "compact"] as const;
+export const LAYOUTS = ["full", "compact", "line"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 
 export const TURN_ONS = ["all", "lights", "scene"] as const;
