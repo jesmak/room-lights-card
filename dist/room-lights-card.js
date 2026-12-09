@@ -797,7 +797,7 @@ var en_default = {
     empty: "Choose an area, lights or scenes in the card's settings.",
     invalid_configuration: "Invalid configuration. Lights and scenes must be lists.",
     removed_options: "These options are no longer used, {options}. Remove them.",
-    invalid_layout: "Invalid layout. It must be full or compact.",
+    invalid_layout: "Invalid layout. It must be full, compact or line.",
     invalid_turn_on: "Invalid way of turning the lights on. turn_on must be all, lights or scene.",
     invalid_turn_off: "Invalid way of turning the lights off. turn_off must be all or lights.",
     off: "Off",
@@ -815,9 +815,10 @@ var en_default = {
   },
   editor: {
     layout: "Layout",
-    layout_helper: "Full takes a whole section's width. Compact fits in half a section, with each part on a single line.",
+    layout_helper: "Full takes a whole section's width. Compact fits in half a section, with each part on a single line. Line takes a whole section's width and a single row.",
     layout_full: "Full",
     layout_compact: "Compact",
+    layout_line: "Line",
     area: "Area",
     area_helper: "Gives the card its name and icon.",
     fill: "Fill in from the area",
@@ -865,7 +866,7 @@ var fi_default = {
     empty: "Valitse kortin asetuksista alue, valot tai tilanteet.",
     invalid_configuration: "Virheelliset asetukset. Valojen ja tilanteiden pit\xE4\xE4 olla listoja.",
     removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne.",
-    invalid_layout: "Virheellinen layout. Sen on oltava full tai compact.",
+    invalid_layout: "Virheellinen layout. Sen on oltava full, compact tai line.",
     invalid_turn_on: "Virheellinen valojen sytytt\xE4minen. Sytytt\xE4misen (turn_on) on oltava all, lights tai scene.",
     invalid_turn_off: "Virheellinen valojen sammuttaminen. Sammuttamisen (turn_off) on oltava all tai lights.",
     off: "Pois",
@@ -883,9 +884,10 @@ var fi_default = {
   },
   editor: {
     layout: "Asettelu",
-    layout_helper: "T\xE4ysi vie koko osion leveyden. Tiivis mahtuu puoleen osiosta, ja siin\xE4 jokainen osa on yhdell\xE4 rivill\xE4.",
+    layout_helper: "T\xE4ysi vie koko osion leveyden. Tiivis mahtuu puoleen osiosta, ja siin\xE4 jokainen osa on yhdell\xE4 rivill\xE4. Rivi on koko osion levyinen ja yhden rivin korkuinen.",
     layout_full: "T\xE4ysi",
     layout_compact: "Tiivis",
+    layout_line: "Rivi",
     area: "Alue",
     area_helper: "Antaa kortille nimen ja kuvakkeen.",
     fill: "T\xE4yt\xE4 alueelta",
@@ -959,7 +961,7 @@ function browserLanguage() {
 }
 
 // src/types.ts
-var LAYOUTS = ["full", "compact"];
+var LAYOUTS = ["full", "compact", "line"];
 var TURN_ONS = ["all", "lights", "scene"];
 var TURN_OFFS = ["all", "lights"];
 var REMOVED_OPTIONS = ["height_mode", "height", "max_height", "row_step", "scroll_indicator"];
@@ -1404,6 +1406,7 @@ registry.customCards.push({
   preview: true
 });
 var NARROW_PX = 400;
+var LINE_BUTTON_PX = 36;
 var SLACK_PX = 0.01;
 function px(value) {
   return Number.parseFloat(value ?? "") || 0;
@@ -1431,6 +1434,7 @@ var RoomLightsCard = class extends i4 {
     this.across = /* @__PURE__ */ new Set();
     this.column = 0;
     this.shortMarks = /* @__PURE__ */ new Set();
+    this.lineDrop = 0;
     this.lineDragged = false;
     /** Key presses waiting to be sent, per light, as each light's keys are sent on their own. */
     this.keyTimers = /* @__PURE__ */ new Map();
@@ -1528,6 +1532,7 @@ var RoomLightsCard = class extends i4 {
   /** The rows are the card's only height, so the layout tab can't change them. The full layout is a whole section. */
   getGridOptions() {
     const rows = this.rows();
+    if (this.kind() === "line") return { columns: 12, min_columns: 12, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 };
     return this.kind() === "compact" ? { columns: 6, min_columns: 6, rows, min_rows: rows, max_rows: rows } : { columns: 12, min_columns: 12, max_columns: 12, rows, min_rows: rows, max_rows: rows };
   }
   kind() {
@@ -1535,7 +1540,7 @@ var RoomLightsCard = class extends i4 {
   }
   /** The rows the card's parts take, from its config, and in the full layout from which tiles take both columns. */
   rows() {
-    if (!this.config) return 1;
+    if (!this.config || this.kind() === "line") return 1;
     const room = this.room();
     const empty = !room.ids.length && !room.scenes.length;
     if (this.kind() === "compact") {
@@ -1641,6 +1646,7 @@ var RoomLightsCard = class extends i4 {
     const card = this.renderRoot.querySelector("ha-card");
     if (!card?.offsetWidth) return;
     this.measureMarks(card);
+    if (this.kind() === "line") this.measureLine(card);
     if (this.kind() !== "full") return;
     const narrow = card.offsetWidth < NARROW_PX;
     if (narrow !== this.narrow) this.narrow = narrow;
@@ -1665,6 +1671,30 @@ var RoomLightsCard = class extends i4 {
       if (need > room + SLACK_PX) short.add(bar.dataset.key ?? "");
     }
     if (short.size !== this.shortMarks.size || [...short].some((key) => !this.shortMarks.has(key))) this.shortMarks = short;
+  }
+  /**
+   * A single light's name in the line layout keeps its whole width by leaving out the power button, then the cog, and
+   * only then is cut. It is measured against the bar with its brightest value shown, so the buttons don't come and go
+   * as the light is switched.
+   */
+  measureLine(card) {
+    const bar = card.querySelector(":scope > .bar");
+    const name = bar?.querySelector(".bar-name");
+    if (!bar || !name) {
+      if (this.lineDrop) this.lineDrop = 0;
+      return;
+    }
+    const style = getComputedStyle(bar);
+    const probe = document.createElement("span");
+    probe.className = "value";
+    probe.textContent = this.percent(100);
+    bar.append(probe);
+    const value = probe.offsetWidth;
+    probe.remove();
+    const room = bar.clientWidth - px(style.paddingLeft) - px(style.paddingRight) - this.lineDrop * LINE_BUTTON_PX;
+    const need = textWidth(name) + px(style.columnGap) + value - SLACK_PX;
+    const drop = need <= room ? 0 : need <= room + LINE_BUTTON_PX ? 1 : 2;
+    if (drop !== this.lineDrop) this.lineDrop = drop;
   }
   /**
    * Each tile's content at its own width: one that needs more than half a 320 px card's content takes both columns,
@@ -1700,6 +1730,11 @@ var RoomLightsCard = class extends i4 {
     const room = this.room();
     const compact2 = this.kind() === "compact";
     const empty = !room.ids.length && !room.scenes.length;
+    if (this.kind() === "line") {
+      return b2`<ha-card class="line-layout drop-${this.lineDrop}" style="height: ${heightOf(1)}px"
+                >${this.lineRow(room, empty)}</ha-card
+            >`;
+    }
     const classes = [compact2 ? "compact" : "full", !compact2 && this.narrow ? "narrow" : ""].join(" ");
     return b2`
             <ha-card class=${classes} style="height: ${heightOf(this.rows())}px">
@@ -1711,27 +1746,69 @@ var RoomLightsCard = class extends i4 {
             </ha-card>
         `;
   }
-  /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
-  header(room, compact2) {
+  cardName() {
     const config = this.config;
     const area = config.area ? this.hass?.areas?.[config.area] : void 0;
-    const name = config.name || area?.name || this.text("common.lights");
+    return config.name || area?.name || this.text("common.lights");
+  }
+  /** The room's icon, which turns its lights on and off, in the colour of the first light that is on. */
+  disc(room) {
+    const config = this.config;
+    const area = config.area ? this.hass?.areas?.[config.area] : void 0;
     const icon = config.icon || area?.icon || DEFAULT_ICON;
     const state = roomState(this.hass, room.ids);
     const on = state.on > 0;
-    const lit = on ? `--look-state: ${state.color ?? "var(--state-light-active-color, #ff9800)"}` : "";
     const label = this.text(on ? "common.turn_off" : "common.turn_on");
+    return room.ids.length ? b2`<button
+                  class="look-disc room"
+                  style=${this.litStyle(state)}
+                  title=${label}
+                  aria-label=${label}
+                  @click=${() => this.toggleRoom(room.ids, on)}
+              >
+                  <ha-icon .icon=${icon}></ha-icon>
+              </button>` : b2`<span class="look-disc"><ha-icon .icon=${icon}></ha-icon></span>`;
+  }
+  litStyle(state) {
+    return state.on > 0 ? `--look-state: ${state.color ?? "var(--state-light-active-color, #ff9800)"}` : "";
+  }
+  /**
+   * The line layout, one row of a sections view. A single dimmable light is its power button, cog and bar, with the
+   * card's name in the bar. Several lights are the title with the status under it. Then every scene at the right, on a
+   * strip that scrolls sideways when they don't all fit, and Adaptive Lighting at the end.
+   */
+  lineRow(room, empty) {
+    const config = this.config;
+    const name = this.cardName();
+    const solo = room.ids.length === 1 && room.bars.length === 1 ? room.bars[0] : void 0;
+    const scenes = room.scenes.length ? this.line(room.scenes.map((scene) => this.sceneButton(scene))) : A;
+    const adaptive = config.adaptive_lighting ? this.adaptiveButton(false) : A;
+    if (solo) {
+      return b2`${this.disc(room)}${this.powerButton(solo, room)}${this.cogButton(solo, room)}${this.bar(solo, name, room)}${scenes}${adaptive}`;
+    }
+    const state = roomState(this.hass, room.ids);
+    return b2`
+            ${this.disc(room)}
+            <div class="line-title">
+                <div class="look-title" title=${name}>${name}</div>
+                ${room.ids.length ? b2`<div class="line-status ${this.allUnavailable(room.ids) ? "warning" : ""}">
+                              ${this.status(room.ids, state.on)}
+                          </div>` : A}
+            </div>
+            ${empty ? b2`<div class="message">${this.text("common.empty")}</div>` : A}
+            <span class="line-end"></span>${empty ? A : scenes}${adaptive}
+        `;
+  }
+  /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
+  header(room, compact2) {
+    const config = this.config;
+    const name = this.cardName();
+    const state = roomState(this.hass, room.ids);
+    const on = state.on > 0;
+    const lit = this.litStyle(state);
     return b2`
             <div class="look-header">
-                ${room.ids.length ? b2`<button
-                              class="look-disc room"
-                              style=${lit}
-                              title=${label}
-                              aria-label=${label}
-                              @click=${() => this.toggleRoom(room.ids, on)}
-                          >
-                              <ha-icon .icon=${icon}></ha-icon>
-                          </button>` : b2`<span class="look-disc"><ha-icon .icon=${icon}></ha-icon></span>`}
+                ${this.disc(room)}
                 <div class="look-title" title=${name}>${name}</div>
                 ${!compact2 && config.adaptive_lighting ? this.adaptiveButton(false) : A}
                 ${!compact2 && room.ids.length ? b2`<span class="status ${on ? "on" : ""} ${this.allUnavailable(room.ids) ? "warning" : ""}" style=${lit}
@@ -2209,6 +2286,94 @@ var RoomLightsCard = class extends i4 {
 
                 .adaptive.on {
                     color: var(--primary-color);
+                }
+
+                /* The line layout: one 56 px row, 12 px at its sides, its buttons 28 px as the full layout's rows. */
+                ha-card.line-layout {
+                    flex-direction: row;
+                    align-items: center;
+                    gap: 8px;
+                    padding: 0 12px;
+                }
+
+                .line-layout .icon-button {
+                    width: 28px;
+                    height: 28px;
+                    --mdc-icon-size: 18px;
+                }
+
+                .line-layout .power,
+                .line-layout .cog {
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                }
+
+                .line-layout .power.on {
+                    background: color-mix(in srgb, var(--light-color) 16%, transparent);
+                }
+
+                .line-layout.drop-1 .power,
+                .line-layout.drop-2 .power,
+                .line-layout.drop-2 .cog {
+                    display: none;
+                }
+
+                .line-layout > .bar {
+                    flex: 1 1 0;
+                }
+
+                /* The title keeps its whole width up to 60 % of the card, and the scenes scroll in what is left. */
+                .line-title {
+                    flex: none;
+                    max-width: 60%;
+                    min-width: 0;
+                    display: flex;
+                    flex-direction: column;
+                }
+
+                .line-layout .look-title {
+                    font-size: 16px;
+                    line-height: 20px;
+                }
+
+                .line-status {
+                    font-size: 12px;
+                    line-height: 16px;
+                    color: var(--secondary-text-color);
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+
+                .line-status.warning {
+                    color: var(--warning);
+                }
+
+                .line-layout .line {
+                    flex: 0 1 auto;
+                    min-width: 0;
+                    gap: 0;
+                    margin-inline: 0;
+                    padding-inline: 0;
+                    --fade-end: 16px;
+                }
+
+                .line-layout .line.scrolled {
+                    --fade-start: 16px;
+                }
+
+                .line-layout .line.at-end {
+                    --fade-end: 0px;
+                }
+
+                .line-end {
+                    margin-inline-start: auto;
+                }
+
+                .line-layout .message {
+                    min-width: 0;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
                 }
 
                 /* A row: the power button and the cog, always on their discs as the row's own buttons, the bar, the scenes. */
@@ -2708,6 +2873,9 @@ __decorateClass([
 __decorateClass([
   r5()
 ], RoomLightsCard.prototype, "shortMarks", 2);
+__decorateClass([
+  r5()
+], RoomLightsCard.prototype, "lineDrop", 2);
 RoomLightsCard = __decorateClass([
   t3("room-lights-card")
 ], RoomLightsCard);

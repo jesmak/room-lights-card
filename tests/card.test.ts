@@ -584,7 +584,7 @@ describe("room-lights-card", () => {
     });
 
     it.each([
-        ["an unknown layout", { layout: "line" }, "common.invalid_layout", /^Invalid layout\./],
+        ["an unknown layout", { layout: "tiny" }, "common.invalid_layout", /^Invalid layout\./],
         [
             "an unknown way of turning the room on",
             { turn_on: "scenes" },
@@ -652,6 +652,86 @@ describe("room-lights-card", () => {
             });
             await element.updateComplete;
             expect(element.getGridOptions()).toEqual(before);
+        });
+    });
+
+    describe("line", () => {
+        const LIVING: Partial<RoomLightsCardConfig> = {
+            area: "living_room",
+            lights: ["light.downlights_living"],
+            scenes: ["scene.office_bright", "scene.office_music"],
+            adaptive_lighting: "switch.adaptive_living",
+            layout: "line",
+        };
+
+        it("is one row of a whole section, whatever the room holds", async () => {
+            const element = await card(makeHass(), { ...OFFICE, layout: "line" });
+            expect(element.getGridOptions()).toEqual({ columns: 12, min_columns: 12, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 });
+            expect(root(element).querySelector("ha-card")!.getAttribute("style")).toBe("height: 56px");
+        });
+
+        it("shows several lights as the title with the status under it, then every scene at the right and Adaptive Lighting at the end", async () => {
+            const hass = makeHass();
+            const element = await card(hass, { ...OFFICE, adaptive_lighting: "switch.adaptive_living", layout: "line" });
+            const card_ = root(element).querySelector("ha-card")!;
+            expect([...card_.children].map((child) => child.classList[0])).toEqual([
+                "look-disc",
+                "line-title",
+                "line-end",
+                "line",
+                "icon-button",
+            ]);
+            expect(text(card_.querySelector(".line-title .look-title"))).toBe("Office");
+            expect(text(card_.querySelector(".line-status"))).toBe("3/4 on");
+            expect([...card_.querySelectorAll(".line .scene")].map((scene) => scene.getAttribute("title"))).toEqual([
+                "Office bright",
+                "Office music",
+                "Night",
+                "Office script",
+            ]);
+            expect(card_.querySelector(".bar, .tile, .pill, .status")).toBeNull();
+            (card_.querySelector(".line .scene") as HTMLElement).click();
+            expect(hass.callService).toHaveBeenCalledWith("scene", "turn_on", { entity_id: "scene.office_bright" });
+        });
+
+        it("shows a single dimmable light as its power button, cog and bar with the card's name, and no title", async () => {
+            const element = await card(makeHass(), LIVING);
+            const card_ = root(element).querySelector("ha-card")!;
+            expect([...card_.children].map((child) => child.classList[0])).toEqual([
+                "look-disc",
+                "icon-button",
+                "icon-button",
+                "bar",
+                "line",
+                "icon-button",
+            ]);
+            expect(text(card_.querySelector(".bar-name"))).toBe("Living room");
+            expect(card_.querySelector(".line-title")).toBeNull();
+        });
+
+        it.each([
+            // The bar's 20 px of padding comes off its width, and its 142 px name needs that much of the rest.
+            [180, 0],
+            [140, 1],
+            [100, 2],
+        ])("leaves out the power button, then the cog, for a single light's name, with a bar of %i px dropping %i", async (bar, drop) => {
+            const range = vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue({ width: 142 } as DOMRect);
+            const element = await card(makeHass(), LIVING);
+            const barElement = root(element).querySelector(".bar") as HTMLElement;
+            // The bar grows by a button and its gap for each one left out.
+            const drops = (): number => Number(/drop-(\d)/.exec(root(element).querySelector("ha-card")!.className)![1]);
+            Object.defineProperty(barElement, "clientWidth", { configurable: true, get: () => bar + drops() * 36 });
+            Object.defineProperty(root(element).querySelector("ha-card")!, "offsetWidth", { configurable: true, value: 400 });
+            element.requestUpdate();
+            // Measured over several frames, as a drop that grew the bar must not undo itself on the next.
+            const seen: number[] = [];
+            for (let round = 0; round < 4; round++) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+                await element.updateComplete;
+                seen.push(drops());
+            }
+            expect(seen.slice(-2)).toEqual([drop, drop]);
+            range.mockRestore();
         });
     });
 

@@ -44,21 +44,21 @@ left to Home Assistant's own dialog, which opens from a light's cog.
 
 ## Options
 
-| Name                | Type   | Description                                                                                                              | Default                   |
-| ------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| `type`              | string | `custom:room-lights-card`                                                                                                | required                  |
-| `layout`            | string | `full` takes a whole section's width, `compact` half a section, with each part on a single line. See [layouts](#layouts) | `full`                    |
-| `area`              | string | The room's area. Gives the card its name and icon. Without one, see [the card with no area](#the-card-with-no-area)      |                           |
-| `name`              | string | Replaces the name in the header                                                                                          | the area's name, "Lights" |
-| `icon`              | string | Replaces the icon in the header                                                                                          | the area's icon           |
-| `lights`            | list   | Lights and switches, each an entity id or an object with its name                                                        |                           |
-| `scenes`            | list   | Scenes and scripts, each an entity id or an object with its name, icon and place                                         |                           |
-| `adaptive_lighting` | string | An [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) switch, turned on and off from the header        |                           |
-| `turn_on`           | string | What the room's icon turns on, `all` lights, the `lights` in `turn_on_lights`, or a `scene`                              | `all`                     |
-| `turn_on_lights`    | list   | The lights the icon turns on when `turn_on` is `lights`                                                                  |                           |
-| `turn_on_scene`     | string | The scene or script the icon starts when `turn_on` is `scene`                                                            |                           |
-| `turn_off`          | string | What the room's icon turns off, `all` lights or the `lights` in `turn_off_lights`                                        | `all`                     |
-| `turn_off_lights`   | list   | The lights the icon turns off when `turn_off` is `lights`                                                                |                           |
+| Name                | Type   | Description                                                                                                                                                                   | Default                   |
+| ------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `type`              | string | `custom:room-lights-card`                                                                                                                                                     | required                  |
+| `layout`            | string | `full` takes a whole section's width, `compact` half a section, with each part on a single line, and `line` a whole section's width and a single row. See [layouts](#layouts) | `full`                    |
+| `area`              | string | The room's area. Gives the card its name and icon. Without one, see [the card with no area](#the-card-with-no-area)                                                           |                           |
+| `name`              | string | Replaces the name in the header                                                                                                                                               | the area's name, "Lights" |
+| `icon`              | string | Replaces the icon in the header                                                                                                                                               | the area's icon           |
+| `lights`            | list   | Lights and switches, each an entity id or an object with its name                                                                                                             |                           |
+| `scenes`            | list   | Scenes and scripts, each an entity id or an object with its name, icon and place                                                                                              |                           |
+| `adaptive_lighting` | string | An [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) switch, turned on and off from the header                                                             |                           |
+| `turn_on`           | string | What the room's icon turns on, `all` lights, the `lights` in `turn_on_lights`, or a `scene`                                                                                   | `all`                     |
+| `turn_on_lights`    | list   | The lights the icon turns on when `turn_on` is `lights`                                                                                                                       |                           |
+| `turn_on_scene`     | string | The scene or script the icon starts when `turn_on` is `scene`                                                                                                                 |                           |
+| `turn_off`          | string | What the room's icon turns off, `all` lights or the `lights` in `turn_off_lights`                                                                                             | `all`                     |
+| `turn_off_lights`   | list   | The lights the icon turns off when `turn_off` is `lights`                                                                                                                     |                           |
 
 Each item of `lights` is an entity id, or an object with these keys:
 
@@ -115,7 +115,8 @@ through a light group, and leaves out what isn't on the card, such as a wall swi
 
 So a scene called "Bright" may sit on a row in one room and as a tile in another, depending on which lights it
 changes. To put a scene elsewhere, set its `position` to `room` or to a light's entity id. In the compact layout every
-scene is on one line under the lights, wherever it would be in the full layout.
+scene is on one line under the lights, wherever it would be in the full layout, and in the line layout every scene is
+at the end of the row.
 
 ## Turning the room on and off
 
@@ -188,9 +189,18 @@ every scene another. A line of pills that doesn't fit scrolls sideways, by touch
 <img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/compact-light.png#gh-light-mode-only" width="210" alt="The office card in the compact layout, its three lights as bars with their power buttons and cogs inside them, the desk lamp as a pill and the scenes on a line under it">
 <img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/compact-dark.png#gh-dark-mode-only" width="210" alt="The office card in the compact layout, its three lights as bars with their power buttons and cogs inside them, the desk lamp as a pill and the scenes on a line under it">
 
+**`line`** is a single row of a sections view, a whole section wide, for a dashboard of many rooms. A card of one
+dimmable light is its power button, cog and bar, with the card's name in the bar. When the name doesn't fit whole, the
+power button is left out first, then the cog. A card of several lights shows its name with the status under it, and
+the lights themselves only through the room's icon. Every scene is an icon at the right, before Adaptive Lighting's
+switch. Scenes that don't fit scroll sideways as the compact layout's lines do.
+
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/line-light.png#gh-light-mode-only" width="510" alt="Two cards in the line layout, the office with its name, status and scenes on one row, and a hallway's single light as a bar with its power button and cog">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/line-dark.png#gh-dark-mode-only" width="510" alt="Two cards in the line layout, the office with its name, status and scenes on one row, and a hallway's single light as a bar with its power button and cog">
+
 The card's height follows from what it holds, never from its width or what its lights are doing. It is the header and
 a line for each dimmable light, each line of tiles or each part of the compact layout, ending on a whole row of a
-sections view. Names that don't fit are cut short, with the whole name as a tooltip.
+sections view. The line layout is always one row. Names that don't fit are cut short, with the whole name as a tooltip.
 
 The card follows the theme. The bars, tiles and the room's icon use `--state-light-active-color` for a light that has
 no colour of its own, or whose colour is so close to white that it wouldn't show against a light theme. Adaptive

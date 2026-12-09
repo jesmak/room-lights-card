@@ -1,5 +1,23 @@
 {
     "states": {
+        "light.hallway_ceiling": {
+            "state": "on",
+            "attributes": {
+                "friendly_name": "Hallway ceiling",
+                "supported_color_modes": ["color_temp"],
+                "color_mode": "color_temp",
+                "brightness": 102,
+                "rgb_color": [255, 210, 160]
+            }
+        },
+        "scene.hallway_bright": {
+            "state": "2026-10-14T18:00:00+03:00",
+            "attributes": { "friendly_name": "Hallway bright", "icon": "mdi:lightbulb-on", "entity_id": ["light.hallway_ceiling"] }
+        },
+        "scene.hallway_night": {
+            "state": "2026-10-14T18:00:00+03:00",
+            "attributes": { "friendly_name": "Hallway night", "icon": "mdi:weather-night", "entity_id": ["light.hallway_ceiling"] }
+        },
         "light.living_room_downlights": {
             "state": "on",
             "attributes": {
@@ -278,6 +296,51 @@
                     { "entity": "scene.office_music", "name": "Music" },
                     { "entity": "scene.shelf_strip_bright", "name": "Bright" },
                     { "entity": "scene.shelf_strip_night", "name": "Night" }
+                ]
+            }
+        },
+        {
+            "name": "line",
+            "width": 500,
+            "view": {
+                "type": "sections",
+                "max_columns": 1,
+                "sections": [
+                    {
+                        "type": "grid",
+                        "cards": [
+                            {
+                                "type": "custom:room-lights-card",
+                                "layout": "line",
+                                "name": "Office",
+                                "icon": "mdi:desk",
+                                "lights": [
+                                    "light.office_ceiling",
+                                    "light.office_ceiling_ring",
+                                    "light.office_shelf_strip",
+                                    "light.office_desk_lamp"
+                                ],
+                                "scenes": [
+                                    { "entity": "scene.office_bright", "name": "Bright" },
+                                    { "entity": "scene.office_dim", "name": "Dim" },
+                                    { "entity": "scene.office_music", "name": "Music" },
+                                    { "entity": "scene.shelf_strip_bright", "name": "Bright" },
+                                    { "entity": "scene.shelf_strip_night", "name": "Night" }
+                                ]
+                            },
+                            {
+                                "type": "custom:room-lights-card",
+                                "layout": "line",
+                                "name": "Hallway",
+                                "icon": "mdi:coat-rack",
+                                "lights": ["light.hallway_ceiling"],
+                                "scenes": [
+                                    { "entity": "scene.hallway_bright", "name": "Bright" },
+                                    { "entity": "scene.hallway_night", "name": "Night" }
+                                ]
+                            }
+                        ]
+                    }
                 ]
             }
         }
