@@ -1,20 +1,16 @@
 /**
- * The card's visual editor: the area, with a button that fills in its lights and scenes, the name and icon, the lights
- * and scenes themselves, Adaptive Lighting's switch, what turning the room on does, how the card rounds its height
- * on automatic rows, and how its lights and scenes show that there are more when they scroll. Its height mode is set in
- * YAML only.
+ * The card's visual editor: the layout, the area, with a button that fills in its lights and scenes, the name and icon,
+ * the lights and scenes themselves, Adaptive Lighting's switch, and what turning the room on and off does.
  */
 import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { DEFAULT_SCROLL_INDICATOR } from "./const";
-import { scrollIndicatorData, scrollIndicatorSchema, tidyScrollIndicator } from "./fade";
 import type { HomeAssistant } from "./hass";
-import { rowStepData, rowStepSchema, tidyRowStep } from "./rows";
-import { areaLights, areaScenes, domainOf, isDimmable, lightName, lightsIn, lightsOf, scenesOf } from "./lights";
+import { areaLights, areaScenes, domainOf, lightName, lightsIn, lightsOf, scenesOf } from "./lights";
 import type { ScriptTargets } from "./lights";
 import { browserLanguage, translate } from "./localize/localize";
+import { LAYOUTS } from "./types";
 import type { LightConfig, RoomLightsCardConfig, SceneConfig } from "./types";
 
 interface SchemaEntry {
@@ -50,7 +46,16 @@ async function readScripts(hass: HomeAssistant): Promise<ScriptTargets> {
 /** The configuration as short as it reads the same: bare entity ids where nothing else is set, and no defaults or empty fields. */
 export function compact(config: RoomLightsCardConfig): RoomLightsCardConfig {
     const result: RoomLightsCardConfig = { ...config };
-    const lights = lightsOf(config).map((light) => (light.name ? { entity: light.entity, name: light.name } : light.entity));
+    const lights = lightsOf(config).map((light) => {
+        const entry: LightConfig = { entity: light.entity };
+        if (light.name) {
+            entry.name = light.name;
+        }
+        if (light.icon) {
+            entry.icon = light.icon;
+        }
+        return Object.keys(entry).length > 1 ? entry : entry.entity;
+    });
     const scenes = scenesOf(config).map((scene) => {
         const entry: SceneConfig = { entity: scene.entity };
         if (scene.name) {
@@ -75,7 +80,27 @@ export function compact(config: RoomLightsCardConfig): RoomLightsCardConfig {
     if (result.turn_on === "all") {
         delete result.turn_on;
     }
-    for (const key of ["area", "name", "icon", "adaptive_lighting", "turn_on", "turn_on_scene", "lights", "scenes"] as const) {
+    if (result.turn_off !== "lights" || !result.turn_off_lights?.length) {
+        delete result.turn_off_lights;
+    }
+    if (result.turn_off === "all") {
+        delete result.turn_off;
+    }
+    if (result.layout === "full") {
+        delete result.layout;
+    }
+    for (const key of [
+        "layout",
+        "area",
+        "name",
+        "icon",
+        "adaptive_lighting",
+        "turn_on",
+        "turn_on_scene",
+        "turn_off",
+        "lights",
+        "scenes",
+    ] as const) {
         const value = result[key];
         if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) {
             delete result[key];
@@ -103,15 +128,28 @@ export class RoomLightsCardEditor extends LitElement {
         const area = this.config.area ? hass.areas?.[this.config.area] : undefined;
         // The forms edit every light and scene in its long form, with the defaults shown.
         const data = {
+            layout: "full",
             turn_on: "all",
+            turn_off: "all",
             ...this.config,
             lights,
             scenes: scenesOf(this.config).map((scene) => ({ position: "auto", ...scene })),
         };
         const turnOn = this.config.turn_on ?? "all";
+        const turnOff = this.config.turn_off ?? "all";
         // Separate forms, so that each list's helper, which Home Assistant's list of objects doesn't show, sits under it.
         return html`
             ${this.form(data, [
+                {
+                    name: "layout",
+                    required: true,
+                    selector: {
+                        select: {
+                            mode: "dropdown",
+                            options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) })),
+                        },
+                    },
+                },
                 { name: "area", selector: { area: {} } },
                 {
                     type: "grid",
@@ -151,10 +189,21 @@ export class RoomLightsCardEditor extends LitElement {
                 ...(turnOn === "scene"
                     ? [{ name: "turn_on_scene", selector: { entity: { filter: [{ domain: ["scene", "script"] }] } } }]
                     : []),
-            ])}
-            ${this.form(scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR), [
-                ...rowStepSchema(this.config, (key) => this.text(key)),
-                ...scrollIndicatorSchema((key) => this.text(key)),
+                {
+                    name: "turn_off",
+                    selector: {
+                        select: {
+                            mode: "dropdown",
+                            options: [
+                                { value: "all", label: this.text("editor.turn_off_all") },
+                                { value: "lights", label: this.text("editor.turn_off_lights_option") },
+                            ],
+                        },
+                    },
+                },
+                ...(turnOff === "lights"
+                    ? [{ name: "turn_off_lights", selector: { entity: { multiple: true, include_entities: ids } } }]
+                    : []),
             ])}
         `;
     }
@@ -190,19 +239,22 @@ export class RoomLightsCardEditor extends LitElement {
                             description: this.text("editor.light_name_helper"),
                             selector: { text: {} },
                         },
+                        icon: {
+                            label: this.text("editor.light_icon"),
+                            description: this.text("editor.light_icon_helper"),
+                            selector: { icon: {} },
+                        },
                     },
                 },
             },
         };
     }
 
-    /** A scene's place is offered among the card's dimmable lights, as only they have a row of their own. */
+    /** A scene's place is offered among the card's lights: a dimmable light's row, or an on/off light's tile. */
     private scenesField(lights: LightConfig[], areaName: string | undefined): Record<string, unknown> {
         const hass = this.hass!;
         const ids = lights.map((light) => light.entity);
-        const rows = lights
-            .filter((light) => isDimmable(hass.states[light.entity]))
-            .map((light) => ({ value: light.entity, label: light.name || lightName(hass, light.entity, ids, areaName) }));
+        const rows = lights.map((light) => ({ value: light.entity, label: light.name || lightName(hass, light.entity, ids, areaName) }));
         return {
             name: "scenes",
             selector: {
@@ -265,7 +317,7 @@ export class RoomLightsCardEditor extends LitElement {
     }
 
     private valueChanged(event: CustomEvent<{ value: RoomLightsCardConfig }>): void {
-        this.changed(tidyScrollIndicator(tidyRowStep({ ...this.config, ...event.detail.value }), DEFAULT_SCROLL_INDICATOR));
+        this.changed({ ...this.config, ...event.detail.value });
     }
 
     private async fill(): Promise<void> {

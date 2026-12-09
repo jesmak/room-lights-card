@@ -130,9 +130,9 @@ function touches(hass: HomeAssistant, light: string, target: string): boolean {
 }
 
 /**
- * Where a scene sits: the one light or switch of the card it touches, or the room's buttons when it touches several,
- * none, or can't say (a script). A place set by hand wins, if it names a light still on the card. Only a dimmable
- * light has a row, so the card puts a scene placed on anything else with the room's buttons.
+ * Where a scene sits: with the one light or switch of the card it touches, on a dimmable light's row or in an on/off
+ * light's tile, or with the room's scenes when it touches several, none, or can't say (a script). A place set by hand
+ * wins, if it names a light still on the card.
  */
 export function placeOf(hass: HomeAssistant, scene: SceneConfig, lights: string[]): string {
     if (scene.position && scene.position !== "auto") {
@@ -163,21 +163,13 @@ export function sceneAreas(hass: HomeAssistant, sceneId: string, scripts: Script
 export interface RoomState {
     on: number;
     total: number;
-    /** The average brightness of the dimmable lights that are on. */
-    brightness?: number;
     /** The colour of the first light that is on, if it has one to show. */
     color?: string;
 }
 
 export function roomState(hass: HomeAssistant, lights: string[]): RoomState {
     const on = lights.map((id) => hass.states[id]).filter(isOn);
-    const levels = on.map(brightnessPct).filter((level): level is number => level !== undefined);
-    return {
-        on: on.length,
-        total: lights.length,
-        brightness: levels.length ? Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length) : undefined,
-        color: lightColor(on[0]),
-    };
+    return { on: on.length, total: lights.length, color: lightColor(on[0]) };
 }
 
 /**
