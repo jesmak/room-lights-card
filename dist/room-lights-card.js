@@ -1,4 +1,4 @@
-/*! room-lights-card 1.2.0 | MIT License */
+/*! room-lights-card 2.0.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -604,255 +604,11 @@ function r5(r6) {
 }
 
 // src/const.ts
-var CARD_VERSION = "1.2.0";
+var CARD_VERSION = "2.0.0";
 var DEFAULT_ICON = "mdi:lightbulb-group";
-var DEFAULT_SCROLL_INDICATOR = "both";
 var KEY_STEP = 5;
 var PAGE_STEP = 10;
 var KEY_DELAY_MS = 400;
-
-// src/fade.ts
-var SCROLL_INDICATORS = ["both", "fade", "scrollbar"];
-function validScrollIndicator(config) {
-  return config.scroll_indicator === void 0 || config.scroll_indicator === null || SCROLL_INDICATORS.includes(config.scroll_indicator);
-}
-function scrollIndicator(config, fallback) {
-  return config.scroll_indicator ?? fallback;
-}
-function scrollIndicatorSchema(text) {
-  return [
-    {
-      name: "scroll_indicator",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: SCROLL_INDICATORS.map((value) => ({ value, label: text(`editor.scroll_indicator_${value}`) }))
-        }
-      }
-    }
-  ];
-}
-function scrollIndicatorData(config, fallback) {
-  return { ...config, scroll_indicator: scrollIndicator(config, fallback) };
-}
-function tidyScrollIndicator(config, fallback) {
-  const tidied = { ...config };
-  if (scrollIndicator(tidied, fallback) === fallback) {
-    delete tidied.scroll_indicator;
-  }
-  return tidied;
-}
-var fadeStyles = i`
-    .fades {
-        --fade-length: min(24px, 25%);
-        scroll-padding-block: calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)) var(--fade-length, 24px);
-    }
-
-    .fade-top {
-        mask-image: linear-gradient(
-            to bottom,
-            #000 var(--fade-top-offset, 0px),
-            transparent var(--fade-top-offset, 0px),
-            #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
-        );
-    }
-
-    .fade-bottom {
-        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px));
-    }
-
-    .fade-top.fade-bottom {
-        mask-image: linear-gradient(
-            to bottom,
-            #000 var(--fade-top-offset, 0px),
-            transparent var(--fade-top-offset, 0px),
-            #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
-            #000 calc(100% - var(--fade-length, 24px)),
-            transparent
-        );
-    }
-
-    /* Over the card's own scrollbar style, whatever its selector. */
-    .scroll-hidden {
-        scrollbar-width: none !important;
-    }
-
-    .scroll-hidden::-webkit-scrollbar {
-        display: none;
-    }
-`;
-function markFade(part) {
-  const hidden = part.scrollHeight - part.clientHeight;
-  part.classList.toggle("fade-top", hidden > 1 && part.scrollTop > 1);
-  part.classList.toggle("fade-bottom", hidden > 1 && hidden - part.scrollTop > 1);
-}
-var onScroll = (event) => markFade(event.currentTarget);
-var ScrollFade = class {
-  constructor(host, parts, indicator) {
-    this.host = host;
-    this.parts = parts;
-    this.indicator = indicator;
-    /** Each followed part with the children whose size it watches. */
-    this.followed = /* @__PURE__ */ new Map();
-    this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const part = this.followed.has(target) ? target : target.parentElement;
-        if (part && this.followed.has(part)) {
-          markFade(part);
-        }
-      }
-    });
-    host.addController(this);
-  }
-  hostConnected() {
-    if (this.host.hasUpdated) {
-      this.follow();
-    }
-  }
-  hostUpdated() {
-    if (this.host.isConnected) {
-      this.follow();
-    }
-  }
-  hostDisconnected() {
-    for (const part of [...this.followed.keys()]) {
-      this.forget(part);
-    }
-  }
-  follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
-    for (const part of [...this.followed.keys()]) {
-      if (!now.has(part)) {
-        this.forget(part);
-      }
-    }
-    for (const part of now) {
-      if (!this.followed.has(part)) {
-        part.addEventListener("scroll", onScroll, { passive: true });
-        this.resized?.observe(part);
-      }
-      part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
-      const before = this.followed.get(part) ?? [];
-      const children = [...part.children];
-      before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
-      children.filter((child) => !before.includes(child)).forEach((child) => this.resized?.observe(child));
-      this.followed.set(part, children);
-      markFade(part);
-    }
-  }
-  forget(part) {
-    this.followed.get(part)?.forEach((child) => this.resized?.unobserve(child));
-    this.followed.delete(part);
-    part.removeEventListener("scroll", onScroll);
-    this.resized?.unobserve(part);
-    part.classList.remove("fades", "fade-top", "fade-bottom", "scroll-hidden");
-  }
-};
-
-// src/height.ts
-var HEIGHT_MODES = ["auto", "fixed", "max"];
-var pixels = (value) => value == null || typeof value === "number" && Number.isFinite(value) && value > 0;
-function validHeight(config) {
-  return (config.height_mode == null || HEIGHT_MODES.includes(config.height_mode)) && pixels(config.height) && pixels(config.max_height);
-}
-function heightMode(config) {
-  return config.height_mode ?? (config.height ? "fixed" : config.max_height ? "max" : "auto");
-}
-var ROW_HEIGHT = 56;
-var ROW_GAP = 8;
-function heightStyle(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout === "grid" && typeof rows === "number") {
-    return "height: 100%";
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return `height: ${Math.max(config.height, minimum)}px`;
-  }
-  return mode === "max" && config.max_height ? `max-height: ${Math.max(config.max_height, minimum)}px` : "";
-}
-function gridMinRows(minimum) {
-  return Math.max(1, Math.ceil((minimum + ROW_GAP) / (ROW_HEIGHT + ROW_GAP)));
-}
-function heightCardSize(config, content, minimum = 0) {
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return Math.max(1, Math.round(Math.max(config.height, minimum) / 50));
-  }
-  return mode === "max" && config.max_height ? Math.max(1, Math.min(content, Math.round(Math.max(config.max_height, minimum) / 50))) : content;
-}
-
-// src/rows.ts
-var ROW_STEPS = ["full", "half"];
-var ROW_PX = 64;
-var ROW_GAP_PX = 8;
-function validRowStep(config) {
-  return config.row_step === void 0 || config.row_step === null || ROW_STEPS.includes(config.row_step);
-}
-var step = (config) => config.row_step === "half" ? ROW_PX / 2 : ROW_PX;
-var SLACK_PX = 0.01;
-function drawnScale(card) {
-  const layout = Number.parseFloat(getComputedStyle(card).width) || 0;
-  const drawn = card.getBoundingClientRect().width;
-  return layout > 0 && drawn > 0 ? drawn / layout : 1;
-}
-function filledHeight(content, config, limit = Infinity) {
-  return Math.min(Math.max(1, Math.ceil((content - SLACK_PX + ROW_GAP_PX) / step(config))) * step(config) - ROW_GAP_PX, limit);
-}
-function spareRoom(filled, content) {
-  return Math.max(0, Math.floor(filled - content + SLACK_PX));
-}
-function heldSpare(held, content) {
-  const spare = spareRoom(held, content);
-  return spare < ROW_PX ? spare : 0;
-}
-function fillLimit(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout !== "grid" || typeof rows === "number") {
-    return 0;
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return 0;
-  }
-  if (mode !== "max" || !config.max_height) {
-    return Infinity;
-  }
-  const down = Math.floor((config.max_height + ROW_GAP_PX) / step(config)) * step(config) - ROW_GAP_PX;
-  return Math.max(down, filledHeight(minimum, config));
-}
-function filledStyle(config, layout, minimum, filled) {
-  const limit = fillLimit(config, layout, minimum);
-  if (!limit) {
-    return heightStyle(config, layout, minimum);
-  }
-  return [limit < Infinity && `max-height: ${limit}px`, filled && `min-height: ${filled}px`].filter(Boolean).join("; ");
-}
-function rowStepSchema(config, text) {
-  if (heightMode(config) === "fixed" && config.height) {
-    return [];
-  }
-  return [
-    {
-      name: "row_step",
-      selector: {
-        select: { mode: "dropdown", options: ROW_STEPS.map((value) => ({ value, label: text(`editor.row_step_${value}`) })) }
-      }
-    }
-  ];
-}
-function rowStepData(config) {
-  return { ...config, row_step: config.row_step ?? "full" };
-}
-function tidyRowStep(config) {
-  const tidied = { ...config };
-  if (tidied.row_step !== "half" || heightMode(tidied) === "fixed" && tidied.height) {
-    delete tidied.row_step;
-  }
-  return tidied;
-}
 
 // src/lights.ts
 var domainOf = (entityId) => entityId.split(".")[0];
@@ -962,13 +718,7 @@ function sceneAreas(hass, sceneId, scripts = {}) {
 }
 function roomState(hass, lights) {
   const on = lights.map((id) => hass.states[id]).filter(isOn);
-  const levels = on.map(brightnessPct).filter((level) => level !== void 0);
-  return {
-    on: on.length,
-    total: lights.length,
-    brightness: levels.length ? Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length) : void 0,
-    color: lightColor(on[0])
-  };
+  return { on: on.length, total: lights.length, color: lightColor(on[0]) };
 }
 function groupKind(hass, entityId) {
   const members = membersOf(hass.states[entityId]);
@@ -1046,20 +796,28 @@ var en_default = {
     lights: "Lights",
     empty: "Choose an area, lights or scenes in the card's settings.",
     invalid_configuration: "Invalid configuration. Lights and scenes must be lists.",
-    invalid_height: "Invalid height. height and max_height must be positive numbers of pixels, and height_mode auto, fixed or max.",
-    invalid_row_step: "Invalid rounding. row_step must be full or half.",
-    invalid_scroll_indicator: "Invalid scroll_indicator. It must be both, fade or scrollbar.",
+    removed_options: "These options are no longer used, {options}. Remove them.",
+    invalid_layout: "Invalid layout. It must be full or compact.",
     invalid_turn_on: "Invalid way of turning the lights on. turn_on must be all, lights or scene.",
+    invalid_turn_off: "Invalid way of turning the lights off. turn_off must be all or lights.",
     off: "Off",
     on: "On",
     unavailable: "Unavailable",
+    unavailable_named: "{name}, unavailable",
     lights_on: "{on}/{total} on",
     turn_on: "Turn the room's lights on",
     turn_off: "Turn the room's lights off",
+    light_on: "Turn {name} on",
+    light_off: "Turn {name} off",
+    settings: "{name} settings",
     adaptive_lighting: "Adaptive lighting",
     brightness: "{name} brightness"
   },
   editor: {
+    layout: "Layout",
+    layout_helper: "Full takes a whole section's width. Compact fits in half a section, with each part on a single line.",
+    layout_full: "Full",
+    layout_compact: "Compact",
     area: "Area",
     area_helper: "Gives the card its name and icon.",
     fill: "Fill in from the area",
@@ -1067,12 +825,14 @@ var en_default = {
     name: "Name",
     icon: "Icon",
     lights: "Lights",
-    lights_helper: "Dimmable lights are bars, other lights and switches are buttons. A Zigbee light group is shown as one light.",
+    lights_helper: "Dimmable lights are bars, other lights and switches are tiles. A Zigbee light group is shown as one light.",
     light_entity: "Light or switch",
     light_name: "Name",
     light_name_helper: "Leave it empty to use the device's name",
+    light_icon: "Icon",
+    light_icon_helper: "Shown on the light's tile. A dimmable light's bar has no icon.",
     scenes: "Scenes and scripts",
-    scenes_helper: "A scene that changes only one of the card's lights is shown on the same row as that light. Other scenes are buttons at the bottom of the card, with the scripts.",
+    scenes_helper: "A scene that changes only one of the card's lights is shown with that light. Other scenes are buttons of their own under the lights, with the scripts.",
     scene_entity: "Scene or script",
     scene_name: "Name",
     scene_icon: "Icon",
@@ -1080,23 +840,19 @@ var en_default = {
     position_auto: "Automatic",
     position_room: "With the room's buttons",
     adaptive_lighting: "Adaptive Lighting switch",
-    adaptive_lighting_helper: "Shown in the header, turns adaptive lighting on and off.",
+    adaptive_lighting_helper: "Turns adaptive lighting on and off from the top of the card",
     turn_on: "Turning the room's lights on",
-    turn_on_helper: "Which lights the button turns on. When any light is on, the button turns the room's lights off.",
+    turn_on_helper: "What the room's button turns on when every light is off",
     turn_on_all: "All lights",
     turn_on_lights_option: "Preselected lights",
     turn_on_scene_option: "A scene or script",
     turn_on_lights: "Lights to turn on",
     turn_on_scene: "Scene or script to start",
-    row_step: "Rounding in a sections view",
-    row_step_helper: "With automatic row height, the card's height is rounded up to whole rows, or to half rows to save space.",
-    row_step_full: "Whole rows",
-    row_step_half: "Half rows",
-    scroll_indicator: "Scrolling",
-    scroll_indicator_helper: "Shown when the card's height is limited and its content doesn't all fit",
-    scroll_indicator_both: "Faded edge and scrollbar",
-    scroll_indicator_fade: "Faded edge",
-    scroll_indicator_scrollbar: "Scrollbar"
+    turn_off: "Turning the room's lights off",
+    turn_off_helper: "Which lights the room's button turns off when any light is on",
+    turn_off_all: "All lights",
+    turn_off_lights_option: "Preselected lights",
+    turn_off_lights: "Lights to turn off"
   }
 };
 
@@ -1108,20 +864,28 @@ var fi_default = {
     lights: "Valot",
     empty: "Valitse kortin asetuksista alue, valot tai tilanteet.",
     invalid_configuration: "Virheelliset asetukset. Valojen ja tilanteiden pit\xE4\xE4 olla listoja.",
-    invalid_height: "Virheellinen korkeus. Korkeuksien (height ja max_height) on oltava positiivisia lukuja pikselein\xE4, ja korkeustilan (height_mode) auto, fixed tai max.",
-    invalid_row_step: "Virheellinen py\xF6ristys. Py\xF6ristyksen (row_step) on oltava full tai half.",
-    invalid_scroll_indicator: "Virheellinen scroll_indicator. Sen on oltava both, fade tai scrollbar.",
+    removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne.",
+    invalid_layout: "Virheellinen layout. Sen on oltava full tai compact.",
     invalid_turn_on: "Virheellinen valojen sytytt\xE4minen. Sytytt\xE4misen (turn_on) on oltava all, lights tai scene.",
+    invalid_turn_off: "Virheellinen valojen sammuttaminen. Sammuttamisen (turn_off) on oltava all tai lights.",
     off: "Pois",
     on: "P\xE4\xE4ll\xE4",
     unavailable: "Ei saatavilla",
+    unavailable_named: "{name}, ei saatavilla",
     lights_on: "{on}/{total} p\xE4\xE4ll\xE4",
     turn_on: "Sytyt\xE4 huoneen valot",
     turn_off: "Sammuta huoneen valot",
+    light_on: "Sytyt\xE4 {name}",
+    light_off: "Sammuta {name}",
+    settings: "{name}, asetukset",
     adaptive_lighting: "Mukautuva valaistus",
     brightness: "{name}, kirkkaus"
   },
   editor: {
+    layout: "Asettelu",
+    layout_helper: "T\xE4ysi vie koko osion leveyden. Tiivis mahtuu puoleen osiosta, ja siin\xE4 jokainen osa on yhdell\xE4 rivill\xE4.",
+    layout_full: "T\xE4ysi",
+    layout_compact: "Tiivis",
     area: "Alue",
     area_helper: "Antaa kortille nimen ja kuvakkeen.",
     fill: "T\xE4yt\xE4 alueelta",
@@ -1129,12 +893,14 @@ var fi_default = {
     name: "Nimi",
     icon: "Kuvake",
     lights: "Valot",
-    lights_helper: "Himmennett\xE4v\xE4t valot n\xE4kyv\xE4t palkkeina, muut valot ja kytkimet painikkeina. Zigbee-valoryhm\xE4t n\xE4ytet\xE4\xE4n yhten\xE4 valaisimena.",
+    lights_helper: "Himmennett\xE4v\xE4t valot n\xE4kyv\xE4t palkkeina, muut valot ja kytkimet laattoina. Zigbee-valoryhm\xE4t n\xE4ytet\xE4\xE4n yhten\xE4 valaisimena.",
     light_entity: "Valo tai kytkin",
     light_name: "Nimi",
     light_name_helper: "J\xE4tt\xE4m\xE4ll\xE4 nimen sy\xF6tt\xE4m\xE4tt\xE4, k\xE4ytet\xE4\xE4n laitteen nime\xE4",
+    light_icon: "Kuvake",
+    light_icon_helper: "N\xE4ytet\xE4\xE4n valon laatassa. Himmennett\xE4vien valojen palkeissa ei ole kuvaketta.",
     scenes: "Tilanteet ja skriptit",
-    scenes_helper: "Tilanne, joka muuttaa vain yht\xE4 kortin valoa, n\xE4ytet\xE4\xE4n samalla rivill\xE4 kyseisen valon kanssa. Muut tilanteet ovat skriptien kanssa painikkeina kortin alalaidassa.",
+    scenes_helper: "Tilanne, joka muuttaa vain yht\xE4 kortin valoa, n\xE4ytet\xE4\xE4n kyseisen valon kanssa. Muut tilanteet ovat skriptien kanssa omina painikkeinaan valojen alla.",
     scene_entity: "Tilanne tai skripti",
     scene_name: "Nimi",
     scene_icon: "Kuvake",
@@ -1142,23 +908,19 @@ var fi_default = {
     position_auto: "Automaattinen",
     position_room: "Huoneen painikkeissa",
     adaptive_lighting: "Adaptive Lighting -kytkin",
-    adaptive_lighting_helper: "N\xE4ytet\xE4\xE4n otsikkorivill\xE4, kytkee mukautuvan valaistuksen p\xE4\xE4lle ja pois.",
+    adaptive_lighting_helper: "Kytkee mukautuvan valaistuksen p\xE4\xE4lle ja pois kortin yl\xE4osasta",
     turn_on: "Huoneen valojen sytytt\xE4minen",
-    turn_on_helper: "Mitk\xE4 valot painikkeesta sytytet\xE4\xE4n. Kun yksikin valo on p\xE4\xE4ll\xE4, painike sammuttaa huoneen valot.",
+    turn_on_helper: "Mit\xE4 huoneen painike sytytt\xE4\xE4, kun kaikki valot ovat pois p\xE4\xE4lt\xE4",
     turn_on_all: "Kaikki valot",
     turn_on_lights_option: "Esivalitut valot",
     turn_on_scene_option: "Tilanne tai skripti",
     turn_on_lights: "Sytytett\xE4v\xE4t valot",
     turn_on_scene: "K\xE4ynnistett\xE4v\xE4 tilanne tai skripti",
-    row_step: "Py\xF6ristys osioihin jaetussa n\xE4kym\xE4ss\xE4",
-    row_step_helper: "Automaattisella rivikorkeudella kortin korkeus py\xF6ristet\xE4\xE4n yl\xF6sp\xE4in kokonaisiin riveihin, tai tilan s\xE4\xE4st\xE4miseksi puolikkaisiin riveihin.",
-    row_step_full: "Kokonaisiin riveihin",
-    row_step_half: "Puolikkaisiin riveihin",
-    scroll_indicator: "Vieritys",
-    scroll_indicator_helper: "N\xE4kyy, kun kortin korkeus on rajattu eik\xE4 koko sis\xE4lt\xF6 mahdu siihen",
-    scroll_indicator_both: "H\xE4ivytetty reuna ja vierityspalkki",
-    scroll_indicator_fade: "H\xE4ivytetty reuna",
-    scroll_indicator_scrollbar: "Vierityspalkki"
+    turn_off: "Huoneen valojen sammuttaminen",
+    turn_off_helper: "Mitk\xE4 valot huoneen painike sammuttaa, kun yksikin valo on p\xE4\xE4ll\xE4",
+    turn_off_all: "Kaikki valot",
+    turn_off_lights_option: "Esivalitut valot",
+    turn_off_lights: "Sammutettavat valot"
   }
 };
 
@@ -1196,6 +958,15 @@ function browserLanguage() {
   return document.documentElement.lang || navigator.language || "en";
 }
 
+// src/types.ts
+var LAYOUTS = ["full", "compact"];
+var TURN_ONS = ["all", "lights", "scene"];
+var TURN_OFFS = ["all", "lights"];
+var REMOVED_OPTIONS = ["height_mode", "height", "max_height", "row_step", "scroll_indicator"];
+function removedOptions(config) {
+  return REMOVED_OPTIONS.filter((name) => name in config);
+}
+
 // src/editor.ts
 function fromArea(hass, config, scripts = {}) {
   const lights = areaLights(hass, config.area);
@@ -1218,7 +989,16 @@ async function readScripts(hass) {
 }
 function compact(config) {
   const result = { ...config };
-  const lights = lightsOf(config).map((light) => light.name ? { entity: light.entity, name: light.name } : light.entity);
+  const lights = lightsOf(config).map((light) => {
+    const entry = { entity: light.entity };
+    if (light.name) {
+      entry.name = light.name;
+    }
+    if (light.icon) {
+      entry.icon = light.icon;
+    }
+    return Object.keys(entry).length > 1 ? entry : entry.entity;
+  });
   const scenes = scenesOf(config).map((scene) => {
     const entry = { entity: scene.entity };
     if (scene.name) {
@@ -1243,7 +1023,27 @@ function compact(config) {
   if (result.turn_on === "all") {
     delete result.turn_on;
   }
-  for (const key of ["area", "name", "icon", "adaptive_lighting", "turn_on", "turn_on_scene", "lights", "scenes"]) {
+  if (result.turn_off !== "lights" || !result.turn_off_lights?.length) {
+    delete result.turn_off_lights;
+  }
+  if (result.turn_off === "all") {
+    delete result.turn_off;
+  }
+  if (result.layout === "full") {
+    delete result.layout;
+  }
+  for (const key of [
+    "layout",
+    "area",
+    "name",
+    "icon",
+    "adaptive_lighting",
+    "turn_on",
+    "turn_on_scene",
+    "turn_off",
+    "lights",
+    "scenes"
+  ]) {
     const value = result[key];
     if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) {
       delete result[key];
@@ -1268,14 +1068,27 @@ var RoomLightsCardEditor = class extends i4 {
     const ids = lights.map((light) => light.entity);
     const area = this.config.area ? hass.areas?.[this.config.area] : void 0;
     const data = {
+      layout: "full",
       turn_on: "all",
+      turn_off: "all",
       ...this.config,
       lights,
       scenes: scenesOf(this.config).map((scene) => ({ position: "auto", ...scene }))
     };
     const turnOn = this.config.turn_on ?? "all";
+    const turnOff = this.config.turn_off ?? "all";
     return b2`
             ${this.form(data, [
+      {
+        name: "layout",
+        required: true,
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) }))
+          }
+        }
+      },
       { name: "area", selector: { area: {} } },
       {
         type: "grid",
@@ -1310,11 +1123,20 @@ var RoomLightsCardEditor = class extends i4 {
         }
       },
       ...turnOn === "lights" ? [{ name: "turn_on_lights", selector: { entity: { multiple: true, include_entities: ids } } }] : [],
-      ...turnOn === "scene" ? [{ name: "turn_on_scene", selector: { entity: { filter: [{ domain: ["scene", "script"] }] } } }] : []
-    ])}
-            ${this.form(scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR), [
-      ...rowStepSchema(this.config, (key) => this.text(key)),
-      ...scrollIndicatorSchema((key) => this.text(key))
+      ...turnOn === "scene" ? [{ name: "turn_on_scene", selector: { entity: { filter: [{ domain: ["scene", "script"] }] } } }] : [],
+      {
+        name: "turn_off",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "all", label: this.text("editor.turn_off_all") },
+              { value: "lights", label: this.text("editor.turn_off_lights_option") }
+            ]
+          }
+        }
+      },
+      ...turnOff === "lights" ? [{ name: "turn_off_lights", selector: { entity: { multiple: true, include_entities: ids } } }] : []
     ])}
         `;
   }
@@ -1347,17 +1169,22 @@ var RoomLightsCardEditor = class extends i4 {
               label: this.text("editor.light_name"),
               description: this.text("editor.light_name_helper"),
               selector: { text: {} }
+            },
+            icon: {
+              label: this.text("editor.light_icon"),
+              description: this.text("editor.light_icon_helper"),
+              selector: { icon: {} }
             }
           }
         }
       }
     };
   }
-  /** A scene's place is offered among the card's dimmable lights, as only they have a row of their own. */
+  /** A scene's place is offered among the card's lights: a dimmable light's row, or an on/off light's tile. */
   scenesField(lights, areaName) {
     const hass = this.hass;
     const ids = lights.map((light) => light.entity);
-    const rows = lights.filter((light) => isDimmable(hass.states[light.entity])).map((light) => ({ value: light.entity, label: light.name || lightName(hass, light.entity, ids, areaName) }));
+    const rows = lights.map((light) => ({ value: light.entity, label: light.name || lightName(hass, light.entity, ids, areaName) }));
     return {
       name: "scenes",
       selector: {
@@ -1418,7 +1245,7 @@ var RoomLightsCardEditor = class extends i4 {
         `;
   }
   valueChanged(event) {
-    this.changed(tidyScrollIndicator(tidyRowStep({ ...this.config, ...event.detail.value }), DEFAULT_SCROLL_INDICATOR));
+    this.changed({ ...this.config, ...event.detail.value });
   }
   async fill() {
     if (this.hass) {
@@ -1450,8 +1277,117 @@ RoomLightsCardEditor = __decorateClass([
   t3("room-lights-card-editor")
 ], RoomLightsCardEditor);
 
+// src/layout.ts
+var ROW_PX = 56;
+var ROW_GAP_PX = 8;
+var BORDER_PX = 2;
+var HEADER_PX = 32;
+var FULL_PAD_PX = 16;
+var FULL_LINE_PX = 28;
+var LINE_GAP_PX = 8;
+var GROUP_GAP_PX = 12;
+var COMPACT_PAD_PX = 12;
+var COMPACT_LINE_PX = 24;
+var COMPACT_TOP_PX = 6;
+var MESSAGE_PX = 20;
+var HALF_TILE_PX = 144;
+function heightOf(rows) {
+  return rows * (ROW_PX + ROW_GAP_PX) - ROW_GAP_PX;
+}
+function rowsFor(pixels) {
+  return Math.max(1, Math.ceil((pixels + ROW_GAP_PX) / (ROW_PX + ROW_GAP_PX)));
+}
+function tileLines(across) {
+  let lines = 0;
+  let left = false;
+  for (const wide of across) {
+    if (wide) {
+      lines += 1;
+      left = false;
+    } else if (left) {
+      left = false;
+    } else {
+      lines += 1;
+      left = true;
+    }
+  }
+  return lines;
+}
+function groupPx(group, line) {
+  return "px" in group ? group.px : group.lines * line + (group.lines - 1) * LINE_GAP_PX;
+}
+function fullRows(groups) {
+  const shown = groups.filter((group) => "px" in group || group.lines > 0);
+  const body = shown.reduce((sum, group) => sum + GROUP_GAP_PX + groupPx(group, FULL_LINE_PX), 0);
+  return rowsFor(BORDER_PX + 2 * FULL_PAD_PX + HEADER_PX + body);
+}
+function compactRows(lines, message) {
+  const body = message ? COMPACT_TOP_PX + MESSAGE_PX : lines ? COMPACT_TOP_PX + groupPx({ lines }, COMPACT_LINE_PX) : 0;
+  return rowsFor(BORDER_PX + 2 * COMPACT_PAD_PX + HEADER_PX + body);
+}
+function columnWidth(half, across) {
+  return Math.ceil(Math.max(0, ...half, ...across.map((width) => (width - LINE_GAP_PX) / 2)));
+}
+
+// src/look.ts
+var lookHeader = /* @__PURE__ */ (() => i`
+    .look-header {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        min-width: 0;
+    }
+
+    .look-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 20px;
+        line-height: 24px;
+        font-weight: 400;
+        color: var(--primary-text-color);
+    }
+
+    /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
+    .look-disc {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--look-state, var(--secondary-text-color)) 16%, transparent);
+        color: var(--look-state, var(--state-icon-color, var(--secondary-text-color)));
+        --mdc-icon-size: 20px;
+    }
+
+    .look-disc ha-icon {
+        display: flex;
+    }
+
+    /* The title's 24 px line ends 4 px above the row's end, so this line starts 2 px under it. */
+    .look-sub {
+        flex: none;
+        min-width: 0;
+        margin-top: -2px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--secondary-text-color);
+    }
+
+    /* Indented to the title: the disc and the gap. */
+    .look-header:has(.look-disc) + .look-sub {
+        padding-inline-start: 40px;
+    }
+`)();
+
 // src/room-lights-card.ts
-var TURN_ONS = ["all", "lights", "scene"];
 console.info(
   `%c  ROOM-LIGHTS-CARD 
 %c  ${CARD_VERSION}     `,
@@ -1467,20 +1403,20 @@ registry.customCards.push({
   documentationURL: "https://github.com/jesmak/room-lights-card",
   preview: true
 });
-var NARROW_PX = 280;
-var SLACK_PX2 = 0.01;
+var NARROW_PX = 400;
+var SLACK_PX = 0.01;
 function px(value) {
   return Number.parseFloat(value ?? "") || 0;
 }
-function heightAt(element, width) {
-  element.style.width = `${width}px`;
-  const height = px(getComputedStyle(element).height);
-  element.style.width = "";
-  return height;
+function fadeLine(line) {
+  const left = Math.abs(line.scrollLeft);
+  line.classList.toggle("scrolled", left > 1);
+  line.classList.toggle("at-end", left + line.clientWidth >= line.scrollWidth - 1);
 }
-function boxHeightAt(element, width) {
-  const style = getComputedStyle(element);
-  return heightAt(element, width) + px(style.marginTop) + px(style.marginBottom);
+function textWidth(element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return range.getBoundingClientRect().width;
 }
 function pctAt(event, bar) {
   const box = bar.getBoundingClientRect();
@@ -1489,14 +1425,49 @@ function pctAt(event, bar) {
 }
 var RoomLightsCard = class extends i4 {
   constructor() {
-    super();
+    super(...arguments);
     this.pending = /* @__PURE__ */ new Map();
+    this.narrow = false;
+    this.across = /* @__PURE__ */ new Set();
+    this.column = 0;
+    this.shortMarks = /* @__PURE__ */ new Set();
+    this.lineDragged = false;
     /** Key presses waiting to be sent, per light, as each light's keys are sent on their own. */
     this.keyTimers = /* @__PURE__ */ new Map();
-    this.filled = 0;
-    this.spare = 0;
-    this.above = false;
-    this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.fillRowsSoon());
+    this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
+    this.lineScroll = (event) => fadeLine(event.currentTarget);
+    this.lineDown = (event) => {
+      const line = event.currentTarget;
+      this.lineDragged = false;
+      if (event.pointerType !== "mouse" || event.button > 0 || line.scrollWidth <= line.clientWidth) return;
+      this.lineDrag = { line, x: event.clientX, left: line.scrollLeft, moved: false, pointer: event.pointerId };
+    };
+    /** A drag starts once the mouse has moved a few pixels, so a click on a pill stays a click. */
+    this.lineMove = (event) => {
+      const drag = this.lineDrag;
+      if (!drag) return;
+      const moved = event.clientX - drag.x;
+      if (!drag.moved && Math.abs(moved) < 4) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        drag.line.setPointerCapture?.(drag.pointer);
+        drag.line.classList.add("dragging");
+      }
+      drag.line.scrollLeft = drag.left - moved;
+    };
+    this.lineUp = () => {
+      this.lineDragged = this.lineDrag?.moved ?? false;
+      this.lineDrag?.line.classList.remove("dragging");
+      this.lineDrag = void 0;
+    };
+    /** A line that scrolls sideways has no scrollbar to drag, so a mouse's wheel scrolls it while it has more to show. */
+    this.wheel = (event) => {
+      const line = event.currentTarget;
+      if (event.deltaX || event.shiftKey || line.scrollWidth <= line.clientWidth) return;
+      const before = line.scrollLeft;
+      line.scrollLeft += event.deltaY;
+      if (line.scrollLeft !== before) event.preventDefault();
+    };
     this.dragMove = (event) => {
       if (this.drag) {
         this.drag = { ...this.drag, pct: pctAt(event, event.currentTarget) };
@@ -1518,11 +1489,6 @@ var RoomLightsCard = class extends i4 {
     this.dragCancel = () => {
       this.drag = void 0;
     };
-    new ScrollFade(
-      this,
-      () => this.heightStyle() ? this.renderRoot.querySelectorAll(".body") : [],
-      () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR)
-    );
   }
   static getConfigElement() {
     return document.createElement("room-lights-card-editor");
@@ -1537,172 +1503,81 @@ var RoomLightsCard = class extends i4 {
     return { area, lights, scenes: areaScenes(hass, area, lights) };
   }
   setConfig(config) {
+    const language = browserLanguage();
     if (!config || config.lights !== void 0 && !Array.isArray(config.lights) || config.scenes !== void 0 && !Array.isArray(config.scenes)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
+      throw new Error(translate(language, "common.invalid_configuration"));
     }
-    if (!validHeight(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_height"));
+    const removed = removedOptions(config);
+    if (removed.length) {
+      throw new Error(translate(language, "common.removed_options").replace("{options}", removed.join(", ")));
     }
-    if (!validRowStep(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_row_step"));
+    if (config.layout != null && !LAYOUTS.includes(config.layout)) {
+      throw new Error(translate(language, "common.invalid_layout"));
     }
-    if (!validScrollIndicator(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
+    if (config.turn_on != null && !TURN_ONS.includes(config.turn_on)) {
+      throw new Error(translate(language, "common.invalid_turn_on"));
     }
-    if (config.turn_on !== void 0 && config.turn_on !== null && !TURN_ONS.includes(config.turn_on)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_turn_on"));
+    if (config.turn_off != null && !TURN_OFFS.includes(config.turn_off)) {
+      throw new Error(translate(language, "common.invalid_turn_off"));
     }
     this.config = { ...config };
   }
   getCardSize() {
-    const lights = this.config ? lightsOf(this.config) : [];
-    const bars = lights.filter((light) => isDimmable(this.hass?.states[light.entity])).length;
-    return heightCardSize(this.config ?? {}, 2 + bars, this.minimumHeight());
+    return this.rows();
   }
-  /**
-   * In a sections view the card takes a whole section by default and is never narrower than half of one, nor lower
-   * than its minimum.
-   */
+  /** The rows are the card's only height, so the layout tab can't change them. The full layout is a whole section. */
   getGridOptions() {
-    return { columns: 12, min_columns: 6, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
+    const rows = this.rows();
+    return this.kind() === "compact" ? { columns: 6, min_columns: 6, rows, min_rows: rows, max_rows: rows } : { columns: 12, min_columns: 12, max_columns: 12, rows, min_rows: rows, max_rows: rows };
+  }
+  kind() {
+    return this.config?.layout ?? "full";
+  }
+  /** The rows the card's parts take, from its config, and in the full layout from which tiles take both columns. */
+  rows() {
+    if (!this.config) return 1;
+    const room = this.room();
+    const empty = !room.ids.length && !room.scenes.length;
+    if (this.kind() === "compact") {
+      const parts = [!!this.config.adaptive_lighting, room.toggles.length > 0, room.scenes.length > 0].filter(Boolean).length;
+      return compactRows(room.bars.length + parts, empty);
+    }
+    const across = (entity) => this.across.has(entity);
+    return fullRows([
+      { lines: room.bars.length },
+      { lines: tileLines(room.toggles.map((light) => across(light.entity))) },
+      { lines: tileLines(room.roomScenes.map((scene) => across(scene.entity))) },
+      ...empty ? [{ px: MESSAGE_PX }] : []
+    ]);
   }
   /**
-   * The lowest the card goes when held to a height: its padding and border (8 px at the top and bottom), the header
-   * with its 40 px room icon, the gap under it, and the first line of lights or scenes. In the narrow layout a card of
-   * several lights puts the first light's name on a line of its own above its bar. The columns are what Home
-   * Assistant has before the card is drawn, 11 or fewer giving the narrow layout, and the measured width covers what
-   * they don't promise, such as a phone's single section.
+   * The card's lights by kind, and each scene's place: by a light it alone sets, or with the room's. Without Home
+   * Assistant's states the kinds aren't known yet, and every light counts as one that turns on and off.
    */
-  minimumHeight() {
-    const labelled = this.config ? lightsOf(this.config).length > 1 : false;
-    const narrow = this.columns() <= 11 || this.narrow === true;
-    return 8 + 40 + 8 + 24 + 8 + (labelled && narrow ? 32 : 0);
-  }
-  /** The columns set in the layout tab, in either form Home Assistant has saved them, or a whole section. */
-  columns() {
+  room() {
     const config = this.config;
-    const columns = config?.grid_options ? config.grid_options.columns : typeof config?.layout_options?.grid_columns === "number" ? config.layout_options.grid_columns * 3 : void 0;
-    return typeof columns === "number" ? columns : 12;
-  }
-  updated() {
-    this.follow();
-  }
-  /** Follows the ha-card's size, and measures it again. */
-  follow() {
-    const card = this.renderRoot.querySelector("ha-card") ?? void 0;
-    if (card !== this.observed) {
-      if (this.observed) this.resizes?.unobserve(this.observed);
-      if (card) this.resizes?.observe(card);
-      this.observed = card;
+    const hass = this.hass;
+    const lights = lightsOf(config);
+    const ids = lights.map((light) => light.entity);
+    const area = hass && config.area ? hass.areas?.[config.area] : void 0;
+    const names = new Map(
+      lights.map((light) => [light.entity, light.name || (hass ? lightName(hass, light.entity, ids, area?.name) : light.entity)])
+    );
+    const bars = lights.filter((light) => isDimmable(hass?.states[light.entity]));
+    const toggles = lights.filter((light) => !bars.includes(light));
+    const scenes = scenesOf(config);
+    const placed = new Map(ids.map((id) => [id, []]));
+    const roomScenes = [];
+    for (const scene of scenes) {
+      const place = hass ? placeOf(hass, scene, ids) : "room";
+      (placed.get(place) ?? roomScenes).push(scene);
     }
-    this.fillRowsSoon();
+    return { ids, names, bars, toggles, placed, roomScenes, scenes };
   }
-  fillRowsSoon() {
-    cancelAnimationFrame(this.frame ?? 0);
-    this.frame = requestAnimationFrame(() => {
-      if (this.measureWidth() && this.measureLabels()) {
-        this.fillRows();
-      }
-    });
-  }
-  /**
-   * Puts the lights' names on lines of their own above their bars only when they don't fit beside them: when a name's
-   * longest word wouldn't fit in the names' column, as wide as the widest name or what the bars leave it at their
-   * narrowest, or a row would be taller there than with its name above the bar. The bars share one grid, so they start
-   * and end on the same lines, and all the names go above when one doesn't fit. The grid is held to its drawn height
-   * meanwhile, its overflow clipped, so nothing around it moves. Held, the card keeps its container query instead, as
-   * its names are cut short on one line and can't tell whether they fit. Returns false when the layout changed.
-   */
-  measureLabels() {
-    const card = this.renderRoot.querySelector("ha-card");
-    const bars = card?.querySelector(".bars");
-    const labels = bars ? [...bars.querySelectorAll(".label")] : [];
-    if (!card?.clientWidth || !bars || this.heightStyle() || !labels.length) {
-      return true;
-    }
-    const body = card.querySelector(".body");
-    bars.style.height = `${Math.round(px(getComputedStyle(bars).height) * 64) / 64}px`;
-    bars.style.overflow = "hidden";
-    body?.style.setProperty("overflow-anchor", "none");
-    const wasAbove = bars.classList.contains("above");
-    bars.classList.remove("above");
-    const style = getComputedStyle(bars);
-    const width = px(style.width);
-    const gap = px(style.rowGap);
-    const column = px(style.gridTemplateColumns.split(" ")[0]) - px(getComputedStyle(labels[0]).marginInlineEnd);
-    bars.classList.add("measuring");
-    const words = labels.map((label) => px(getComputedStyle(label).width));
-    bars.classList.remove("measuring");
-    const fits = labels.every((label, index) => {
-      const parts = [label.nextElementSibling, label.nextElementSibling?.nextElementSibling].filter(
-        (part) => part instanceof HTMLElement && !part.classList.contains("label")
-      );
-      const bar = Math.max(0, ...parts.map((part) => px(getComputedStyle(part).height)));
-      const beside = Math.max(boxHeightAt(label, column), bar);
-      const above = boxHeightAt(label, width) + gap + bar;
-      return words[index] <= column + SLACK_PX2 && beside <= above + SLACK_PX2;
-    });
-    bars.classList.toggle("above", wasAbove);
-    bars.style.height = "";
-    bars.style.overflow = "";
-    body?.style.removeProperty("overflow-anchor");
-    if (this.above === !fits) return true;
-    this.above = !fits;
-    return false;
-  }
-  /**
-   * Keeps the layout the card's content width gives it. A hidden card, with no width, keeps the last. Returns false when
-   * the layout changed.
-   */
-  measureWidth() {
-    const card = this.renderRoot.querySelector("ha-card");
-    if (!card?.clientWidth) return true;
-    const style = getComputedStyle(card);
-    const narrow = card.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) < NARROW_PX;
-    if (narrow === this.narrow) return true;
-    this.narrow = narrow;
-    return false;
-  }
-  /**
-   * On automatic rows in a sections view, the card takes the whole rows its content needs, or the half rows with
-   * `row_step: half`, so the cards under it stay on the rows, up to the limit of a card that grows up to one. Its parts step in half a row, so what is left over is half
-   * a row at most, none with half rows, and it goes between the header and the content rather than under the content. The content is measured to the end of the body's last part,
-   * less the room already added, never by the card's own height, which is at least the rows already taken. A card held
-   * to a height that leaves less than a row over its content puts that room between the header and the content too,
-   * and more under the content.
-   */
-  fillRows() {
-    const card = this.renderRoot.querySelector("ha-card");
-    const body = this.renderRoot.querySelector(".body");
-    const last = body?.lastElementChild;
-    const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-    const held = !limit && Boolean(this.heightStyle());
-    if (!card || !body || !last || !card.clientWidth || !limit && !held) {
-      if (this.filled) this.filled = 0;
-      if (this.spare) this.spare = 0;
-      return;
-    }
-    const style = getComputedStyle(card);
-    const scale = drawnScale(card);
-    const content = (last.getBoundingClientRect().bottom - card.getBoundingClientRect().top) / scale + body.scrollTop + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0) - this.spare;
-    if (held) {
-      const spare2 = heldSpare(card.getBoundingClientRect().height / scale, content);
-      if (this.filled) this.filled = 0;
-      if (spare2 !== this.spare) this.spare = spare2;
-      return;
-    }
-    const filled = filledHeight(content, this.config ?? {}, limit);
-    const spare = spareRoom(filled, content);
-    if (filled !== this.filled) this.filled = filled;
-    if (spare !== this.spare) this.spare = spare;
-  }
-  /** The card's inline style: the height it is held to, or the rows it fills up to any limit. */
-  cardStyle() {
-    return filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled);
-  }
-  /** A card that comes back to the page, such as when its view is opened again, isn't rendered, so it follows its size here. */
+  /** A theme's font can arrive after the first render, and the tiles' widths are measured again once it has. */
   connectedCallback() {
     super.connectedCallback();
+    void document.fonts?.ready.then(() => this.requestUpdate());
     if (this.hasUpdated) this.follow();
   }
   /**
@@ -1719,9 +1594,6 @@ var RoomLightsCard = class extends i4 {
       clearTimeout(timer);
       this.sendKeys(entity, pct);
     }
-  }
-  heightStyle() {
-    return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
   }
   shouldUpdate(changed) {
     const previous = changed.get("hass");
@@ -1743,6 +1615,76 @@ var RoomLightsCard = class extends i4 {
       }
     }
   }
+  updated() {
+    if (this.isConnected) this.follow();
+    this.renderRoot.querySelectorAll(".line").forEach(fadeLine);
+  }
+  /** Follows the ha-card's size, and measures it again. */
+  follow() {
+    const card = this.renderRoot.querySelector("ha-card") ?? void 0;
+    if (card !== this.observed) {
+      if (this.observed) this.resizes?.unobserve(this.observed);
+      if (card) this.resizes?.observe(card);
+      this.observed = card;
+    }
+    this.measureSoon();
+  }
+  measureSoon() {
+    cancelAnimationFrame(this.frame ?? 0);
+    this.frame = requestAnimationFrame(() => this.measure());
+  }
+  /**
+   * The full layout's padding, by the card's width, its tiles' widths, from their names, and in either layout how much
+   * of "unavailable" the bars have room for. A hidden card keeps the last.
+   */
+  measure() {
+    const card = this.renderRoot.querySelector("ha-card");
+    if (!card?.offsetWidth) return;
+    this.measureMarks(card);
+    if (this.kind() !== "full") return;
+    const narrow = card.offsetWidth < NARROW_PX;
+    if (narrow !== this.narrow) this.narrow = narrow;
+    this.measureTiles(card);
+  }
+  /**
+   * An unavailable light's bar says so in words while they fit whole beside its name, and as the icon alone, with the
+   * words as its tooltip, when they don't. The words are laid out either way, hidden while only the icon shows, so
+   * their width is known. The name's box stretches to fill the bar, so its text is measured instead.
+   */
+  measureMarks(card) {
+    const short = /* @__PURE__ */ new Set();
+    for (const bar of card.querySelectorAll(".bar.unavailable")) {
+      const name = bar.querySelector(".bar-name");
+      const mark = bar.querySelector(".mark");
+      const words = bar.querySelector(".mark-text");
+      if (!name || !mark || !words) continue;
+      const style = getComputedStyle(bar);
+      const room = bar.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
+      const icon = mark.firstElementChild instanceof HTMLElement ? mark.firstElementChild.offsetWidth : 0;
+      const need = textWidth(name) + px(style.columnGap) + icon + px(getComputedStyle(mark).columnGap) + words.offsetWidth;
+      if (need > room + SLACK_PX) short.add(bar.dataset.key ?? "");
+    }
+    if (short.size !== this.shortMarks.size || [...short].some((key) => !this.shortMarks.has(key))) this.shortMarks = short;
+  }
+  /**
+   * Each tile's content at its own width: one that needs more than half a 320 px card's content takes both columns,
+   * at every width, and the columns are as wide as the tiles on them need. Computed widths are the layout's, so a
+   * dialog's opening scale doesn't shrink them.
+   */
+  measureTiles(card) {
+    const tiles = [...card.querySelectorAll(".tile")];
+    tiles.forEach((tile) => tile.classList.add("measuring"));
+    const needs = tiles.map((tile) => ({ key: tile.dataset.key ?? "", need: px(getComputedStyle(tile).width) }));
+    tiles.forEach((tile) => tile.classList.remove("measuring"));
+    const wide = needs.filter(({ need }) => need > HALF_TILE_PX + SLACK_PX);
+    const across = new Set(wide.map(({ key }) => key));
+    const column = columnWidth(
+      needs.filter((entry) => !across.has(entry.key)).map(({ need }) => need),
+      wide.map(({ need }) => need)
+    );
+    if (across.size !== this.across.size || [...across].some((key) => !this.across.has(key))) this.across = across;
+    if (column !== this.column) this.column = column;
+  }
   watched() {
     const config = this.config;
     return [
@@ -1755,153 +1697,316 @@ var RoomLightsCard = class extends i4 {
     if (!this.hass || !this.config) {
       return A;
     }
-    const hass = this.hass;
-    const lights = lightsOf(this.config);
-    const ids = lights.map((light) => light.entity);
-    const scenes = scenesOf(this.config);
-    const area = this.config.area ? hass.areas?.[this.config.area] : void 0;
-    const names = new Map(lights.map((light) => [light.entity, light.name || lightName(hass, light.entity, ids, area?.name)]));
-    const bars = lights.filter((light) => isDimmable(hass.states[light.entity]));
-    const pills = lights.filter((light) => !isDimmable(hass.states[light.entity]));
-    const places = new Map(
-      scenes.map((scene) => {
-        const place = placeOf(hass, scene, ids);
-        return [scene, bars.some((light) => light.entity === place) ? place : "room"];
-      })
-    );
-    const roomScenes = scenes.filter((scene) => places.get(scene) === "room");
-    const rowScenes = new Map(bars.map((light) => [light.entity, scenes.filter((scene) => places.get(scene) === light.entity)]));
-    const slots = Math.max(0, ...[...rowScenes.values()].map((list) => list.length));
-    const labelled = lights.length > 1;
+    const room = this.room();
+    const compact2 = this.kind() === "compact";
+    const empty = !room.ids.length && !room.scenes.length;
+    const classes = [compact2 ? "compact" : "full", !compact2 && this.narrow ? "narrow" : ""].join(" ");
     return b2`
-            <ha-card class=${this.heightStyle() ? "held" : ""} style=${this.cardStyle()}>
-                ${this.header(ids, area?.name, area?.icon ?? void 0, roomState(hass, ids))}
-                <div class="body" style=${this.spare ? `--rlc-spare: ${this.spare}px` : ""}>
-                    ${bars.length ? b2`<div class="bars${this.above && !this.heightStyle() ? " above" : ""}" style="--rlc-slots: ${slots}">
-                                  ${bars.map((light) => this.bar(light, names.get(light.entity), labelled, rowScenes.get(light.entity), slots > 0))}
-                              </div>` : A}
-                    ${pills.length ? b2`<div class="pills">${pills.map((light) => this.pill(light, names.get(light.entity)))}</div>` : A}
-                    ${roomScenes.length ? b2`<div class="chips">${roomScenes.map((scene) => this.sceneButton(scene, true))}</div>` : A}
-                    ${!lights.length && !scenes.length ? b2`<div class="message">${this.text("common.empty")}</div>` : A}
+            <ha-card class=${classes} style="height: ${heightOf(this.rows())}px">
+                ${this.header(room, compact2)}
+                <div class="body">
+                    ${compact2 ? this.compactBody(room) : this.fullBody(room)}
+                    ${empty ? b2`<div class="message">${this.text("common.empty")}</div>` : A}
                 </div>
             </ha-card>
         `;
   }
-  /** The room's icon, which turns its lights on and off, its name and state, and Adaptive Lighting's switch. */
-  header(ids, areaName, areaIcon, room) {
+  /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
+  header(room, compact2) {
     const config = this.config;
-    const name = config.name || areaName || this.text("common.lights");
-    const icon = config.icon || areaIcon || DEFAULT_ICON;
-    const on = room.on > 0;
-    const adaptive = config.adaptive_lighting ? this.hass?.states[config.adaptive_lighting] : void 0;
-    const single = ids.length === 1 ? ids[0] : void 0;
+    const area = config.area ? this.hass?.areas?.[config.area] : void 0;
+    const name = config.name || area?.name || this.text("common.lights");
+    const icon = config.icon || area?.icon || DEFAULT_ICON;
+    const state = roomState(this.hass, room.ids);
+    const on = state.on > 0;
+    const lit = on ? `--look-state: ${state.color ?? "var(--state-light-active-color, #ff9800)"}` : "";
+    const label = this.text(on ? "common.turn_off" : "common.turn_on");
     return b2`
-            <div class="header">
-                ${ids.length ? b2`<button
-                              class="room-icon ${on ? "on" : ""}"
-                              style=${room.color ? `--light-color: ${room.color}` : ""}
-                              title=${this.text(on ? "common.turn_off" : "common.turn_on")}
-                              aria-label=${this.text(on ? "common.turn_off" : "common.turn_on")}
-                              @click=${() => this.toggleRoom(ids, on)}
+            <div class="look-header">
+                ${room.ids.length ? b2`<button
+                              class="look-disc room"
+                              style=${lit}
+                              title=${label}
+                              aria-label=${label}
+                              @click=${() => this.toggleRoom(room.ids, on)}
                           >
                               <ha-icon .icon=${icon}></ha-icon>
-                          </button>` : b2`<span class="room-icon"><ha-icon .icon=${icon}></ha-icon></span>`}
-                <div class="title ${ids.length ? "" : "alone"}">
-                    ${single ? b2`<button class="name" title=${name} @click=${() => this.moreInfo(single)}>${name}</button>` : b2`<div class="name" title=${name}>${name}</div>`}
-                    ${ids.length ? b2`<div class="status" title=${this.status(ids, room)}>${this.status(ids, room)}</div>` : A}
-                </div>
-                ${config.adaptive_lighting ? b2`<button
-                              class="icon-button adaptive ${isOn(adaptive) ? "on" : ""}"
-                              title=${this.text("common.adaptive_lighting")}
-                              aria-label=${this.text("common.adaptive_lighting")}
-                              aria-pressed=${isOn(adaptive) ? "true" : "false"}
-                              ?disabled=${isUnavailable(adaptive)}
-                              @click=${() => this.call("switch", "toggle", config.adaptive_lighting)}
-                          >
-                              <ha-icon icon="mdi:theme-light-dark"></ha-icon>
-                          </button>` : A}
+                          </button>` : b2`<span class="look-disc"><ha-icon .icon=${icon}></ha-icon></span>`}
+                <div class="look-title" title=${name}>${name}</div>
+                ${!compact2 && config.adaptive_lighting ? this.adaptiveButton(false) : A}
+                ${!compact2 && room.ids.length ? b2`<span class="status ${on ? "on" : ""} ${this.allUnavailable(room.ids) ? "warning" : ""}" style=${lit}
+                              >${this.status(room.ids, state.on)}</span
+                          >` : A}
             </div>
         `;
   }
-  /** "60 % · 2/3 on". The brightness is the average of the dimmable lights that are on. */
-  status(ids, room) {
-    if (ids.every((id) => isUnavailable(this.hass?.states[id]))) {
+  allUnavailable(ids) {
+    return ids.every((id) => isUnavailable(this.hass?.states[id]));
+  }
+  /** "Pois", "2/6 päällä", or "Päällä" for a single light. */
+  status(ids, on) {
+    if (this.allUnavailable(ids)) {
       return this.text("common.unavailable");
     }
-    if (room.on === 0) {
+    if (on === 0) {
       return this.text("common.off");
     }
-    const parts = [room.brightness !== void 0 ? this.percent(room.brightness) : this.text("common.on")];
-    if (room.total > 1) {
-      parts.push(this.text("common.lights_on", { on: String(room.on), total: String(room.total) }));
-    }
-    return parts.join(" \xB7 ");
+    return ids.length > 1 ? this.text("common.lights_on", { on: String(on), total: String(ids.length) }) : this.text("common.on");
   }
-  bar(light, name, labelled, scenes, reserve) {
+  /** Adaptive Lighting's switch: an icon button in the full layout's header, a pill with its name in the compact layout. */
+  adaptiveButton(named) {
+    const id = this.config.adaptive_lighting;
+    const entity = this.hass?.states[id];
+    const label = this.text("common.adaptive_lighting");
+    const icon = b2`<ha-icon icon="mdi:theme-light-dark"></ha-icon>`;
+    return b2`<button
+            class="${named ? "adaptive-pill" : "icon-button adaptive"} ${isOn(entity) ? "on" : ""}"
+            title=${label}
+            aria-label=${label}
+            aria-pressed=${isOn(entity) ? "true" : "false"}
+            ?disabled=${isUnavailable(entity)}
+            @click=${() => this.call("switch", "toggle", id)}
+        >
+            ${icon}${named ? b2`<span>${label}</span>` : A}
+        </button>`;
+  }
+  /**
+   * The full layout: a row for each dimmable light in one grid, so every bar starts and ends on the same lines, then
+   * the on/off lights' tiles and the room's scenes' tiles in two columns. A grid with no scenes on its rows has no
+   * column for them.
+   */
+  fullBody(room) {
+    const single = room.ids.length === 1;
+    const rowScenes = room.bars.some((light) => room.placed.get(light.entity).length);
+    const columns = `--column: ${this.column}px`;
+    return b2`
+            ${room.bars.length ? b2`<div class="rows ${rowScenes ? "" : "bare"}">
+                          ${room.bars.map(
+      (light) => b2`<div class="row">
+                                      ${this.powerButton(light, room)} ${this.cogButton(light, room)}
+                                      ${this.bar(light, single ? "" : room.names.get(light.entity), room)}
+                                      ${rowScenes ? b2`<div class="row-scenes">${room.placed.get(light.entity).map((scene) => this.sceneButton(scene))}</div>` : A}
+                                  </div>`
+    )}
+                      </div>` : A}
+            ${room.toggles.length ? b2`<div class="tiles" style=${columns}>${room.toggles.map((light) => this.toggleTile(light, room))}</div>` : A}
+            ${room.roomScenes.length ? b2`<div class="tiles" style=${columns}>${room.roomScenes.map((scene) => this.sceneTile(scene))}</div>` : A}
+        `;
+  }
+  /**
+   * The compact layout, each part on a line of its own: Adaptive Lighting, a bar for each dimmable light with its power
+   * button and cog inside it, the on/off lights, and every scene, those set on one light included.
+   */
+  compactBody(room) {
+    const single = room.ids.length === 1;
+    return b2`
+            ${this.config.adaptive_lighting ? this.adaptiveButton(true) : A}
+            ${room.bars.length ? b2`<div class="bars">
+                          ${room.bars.map(
+      (light) => b2`<div class="compact-bar">
+                                      ${this.bar(light, single ? "" : room.names.get(light.entity), room)}
+                                      <div class="bar-ends">${this.powerButton(light, room)}${this.cogButton(light, room)}</div>
+                                  </div>`
+    )}
+                      </div>` : A}
+            ${room.toggles.length ? this.line(room.toggles.map((light) => this.togglePill(light, room))) : A}
+            ${room.scenes.length ? this.line(room.scenes.map((scene) => this.scenePill(scene))) : A}
+        `;
+  }
+  /**
+   * A line of pills that scrolls sideways, by touch as any scroller does. It has no scrollbar, so a mouse scrolls it
+   * by dragging it or with its wheel too.
+   */
+  line(pills) {
+    return b2`<div
+            class="line"
+            @wheel=${this.wheel}
+            @scroll=${this.lineScroll}
+            @pointerdown=${this.lineDown}
+            @pointermove=${this.lineMove}
+            @pointerup=${this.lineUp}
+            @pointercancel=${this.lineUp}
+            @click=${{ handleEvent: (event) => this.lineClick(event), capture: true }}
+        >
+            ${pills}
+        </div>`;
+  }
+  /** The click that ends a drag isn't a pill's. */
+  lineClick(event) {
+    if (this.lineDragged) {
+      event.stopPropagation();
+      event.preventDefault();
+      this.lineDragged = false;
+    }
+  }
+  powerButton(light, room) {
+    const entity = this.hass?.states[light.entity];
+    const on = isOn(entity);
+    const label = this.text(on ? "common.light_off" : "common.light_on", { name: room.names.get(light.entity) });
+    return b2`<button
+            class="icon-button power ${on ? "on" : ""}"
+            style=${on ? `--light-color: ${this.colorOf(entity)}` : ""}
+            title=${label}
+            aria-label=${label}
+            aria-pressed=${on ? "true" : "false"}
+            ?disabled=${isUnavailable(entity)}
+            @click=${() => this.call("homeassistant", "toggle", light.entity)}
+        >
+            <ha-icon icon="mdi:power"></ha-icon>
+        </button>`;
+  }
+  /** Opens the light's own dialog, for its colour, temperature and effects. */
+  cogButton(light, room) {
+    const label = this.text("common.settings", { name: room.names.get(light.entity) });
+    return b2`<button class="icon-button cog" title=${label} aria-label=${label} @click=${() => this.moreInfo(light.entity)}>
+            <ha-icon icon="mdi:cog"></ha-icon>
+        </button>`;
+  }
+  colorOf(entity) {
+    return lightColor(entity) ?? "var(--state-light-active-color, #ff9800)";
+  }
+  /** A light's brightness, with its name inside at the start, unless it is the card's only light, and its value at the end. */
+  bar(light, name, room) {
     const entity = this.hass?.states[light.entity];
     const unavailable = isUnavailable(entity);
     const actual = brightnessPct(entity) ?? (isOn(entity) ? 100 : 0);
     const shown = unavailable ? 0 : this.drag?.entity === light.entity ? this.drag.pct : this.pending.get(light.entity)?.pct ?? actual;
-    const value = unavailable ? this.text("common.unavailable") : shown > 0 ? this.percent(shown) : this.text("common.off");
-    return b2`
-            <div class="row">
-                ${labelled ? b2`<button class="label" title=${name} @click=${() => this.moreInfo(light.entity)}>${name}</button>` : A}
-                <div
-                    class="bar ${shown > 0 ? "on" : ""} ${unavailable ? "unavailable" : ""}"
-                    style="--light-color: ${lightColor(entity) ?? "var(--state-light-active-color, #ff9800)"}"
-                    role="slider"
-                    tabindex=${unavailable ? "-1" : "0"}
-                    aria-label=${this.text("common.brightness", { name })}
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow=${shown}
-                    aria-valuetext=${value}
-                    aria-disabled=${unavailable ? "true" : "false"}
-                    @pointerdown=${(event) => this.dragStart(event, light.entity)}
-                    @pointermove=${this.dragMove}
-                    @pointerup=${this.dragEnd}
-                    @pointercancel=${this.dragCancel}
-                    @keydown=${(event) => this.key(event, light.entity, shown)}
-                >
-                    <div class="fill" style="width: ${shown}%"></div>
-                    <span class="value">${value}</span>
-                </div>
-                ${reserve ? b2`<div class="row-scenes">${scenes.map((scene) => this.sceneButton(scene, false))}</div>` : A}
-            </div>
-        `;
+    const value = !unavailable && shown > 0 ? this.percent(shown) : "";
+    const label = room.names.get(light.entity);
+    return b2`<div
+            class="bar ${unavailable ? "unavailable" : ""} ${this.drag?.entity === light.entity ? "dragging" : ""}"
+            style="--light-color: ${this.colorOf(entity)}"
+            role="slider"
+            data-key=${light.entity}
+            tabindex=${unavailable ? "-1" : "0"}
+            aria-label=${this.text("common.brightness", { name: label })}
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow=${shown}
+            aria-valuetext=${unavailable ? this.text("common.unavailable") : value || this.text("common.off")}
+            aria-disabled=${unavailable ? "true" : "false"}
+            @pointerdown=${(event) => this.dragStart(event, light.entity)}
+            @pointermove=${this.dragMove}
+            @pointerup=${this.dragEnd}
+            @pointercancel=${this.dragCancel}
+            @keydown=${(event) => this.key(event, light.entity, shown)}
+        >
+            <div class="fill" style="width: ${shown}%"></div>
+            <span class="bar-name" title=${name || A}>${name}</span>
+            ${unavailable ? this.mark(light.entity) : value ? b2`<span class="value">${value}</span>` : A}
+        </div>`;
   }
-  pill(light, name) {
+  /** "Unavailable" in a bar, with its icon in the warning colour, or the icon alone where the words don't fit. */
+  mark(entity) {
+    const words = this.text("common.unavailable");
+    return b2`<span class="mark ${this.shortMarks.has(entity) ? "short" : ""}" title=${words}
+            ><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span class="mark-text">${words}</span></span
+        >`;
+  }
+  /** The icon set for the light, or its entity's own, or the warning's while it is unavailable. */
+  lightIcon(light, entity) {
+    return isUnavailable(entity) ? b2`<ha-icon class="alert" icon="mdi:alert-circle-outline"></ha-icon>` : b2`<ha-state-icon .hass=${this.hass} .stateObj=${entity} .icon=${light.icon}></ha-state-icon>`;
+  }
+  /** A light's name, and that it is unavailable when it is, for its tooltip. */
+  lightTitle(entity, name) {
+    return isUnavailable(entity) ? this.text("common.unavailable_named", { name }) : name;
+  }
+  /**
+   * An on/off light's tile, which toggles it. With scenes of its own, at its end behind a divider, it is a div with the
+   * toggle a button that covers it, as a button can't hold the scenes' buttons.
+   */
+  toggleTile(light, room) {
     const entity = this.hass?.states[light.entity];
-    return b2`
-            <button
-                class="pill ${isOn(entity) ? "on" : ""}"
+    const on = isOn(entity);
+    const name = room.names.get(light.entity);
+    const scenes = room.placed.get(light.entity);
+    const classes = `tile light ${on ? "on" : ""} ${this.across.has(light.entity) ? "across" : ""} ${isUnavailable(entity) ? "unavailable" : ""}`;
+    const title = this.lightTitle(entity, name);
+    const style = on ? `--light-color: ${this.colorOf(entity)}` : "";
+    const toggle = () => this.call("homeassistant", "toggle", light.entity);
+    if (!scenes.length) {
+      return b2`<button
+                class=${classes}
+                style=${style}
+                data-key=${light.entity}
+                title=${title}
+                aria-pressed=${on ? "true" : "false"}
                 ?disabled=${isUnavailable(entity)}
-                aria-pressed=${isOn(entity) ? "true" : "false"}
-                @click=${() => this.call("homeassistant", "toggle", light.entity)}
+                @click=${toggle}
             >
-                ${entity ? b2`<ha-state-icon .hass=${this.hass} .stateObj=${entity}></ha-state-icon>` : b2`<ha-icon icon="mdi:help-circle-outline"></ha-icon>`}
-                <span title=${name}>${name}</span>
-            </button>
-        `;
+                ${this.lightIcon(light, entity)}<span class="tile-name">${name}</span>
+            </button>`;
+    }
+    return b2`<div class="${classes} has-scenes" style=${style} data-key=${light.entity}>
+            <button
+                class="cover"
+                title=${title}
+                aria-label=${title}
+                aria-pressed=${on ? "true" : "false"}
+                ?disabled=${isUnavailable(entity)}
+                @click=${toggle}
+            ></button>
+            ${this.lightIcon(light, entity)}<span class="tile-name">${name}</span>
+            <div class="tile-scenes">${scenes.map((scene) => this.sceneButton(scene))}</div>
+        </div>`;
   }
-  /** A scene as a named button with the room's, or as an icon on a light's row. */
-  sceneButton(scene, named) {
+  sceneName(scene) {
+    return scene.name || (this.hass ? entityName(this.hass, scene.entity) : scene.entity);
+  }
+  sceneIcon(scene) {
     const entity = this.hass?.states[scene.entity];
-    const name = scene.name || (this.hass ? entityName(this.hass, scene.entity) : scene.entity);
-    const icon = scene.icon ? b2`<ha-icon .icon=${scene.icon}></ha-icon>` : entity ? b2`<ha-state-icon .hass=${this.hass} .stateObj=${entity}></ha-state-icon>` : b2`<ha-icon icon="mdi:palette"></ha-icon>`;
-    const flashed = this.flashed === scene.entity ? "flash" : "";
-    const activate = () => this.activate(scene.entity);
-    return named ? b2`<button class="chip ${flashed}" ?disabled=${isUnavailable(entity)} @click=${activate}>
-                  ${icon}<span title=${name}>${name}</span>
-              </button>` : b2`<button
-                  class="icon-button scene ${flashed}"
-                  title=${name}
-                  aria-label=${name}
-                  ?disabled=${isUnavailable(entity)}
-                  @click=${activate}
-              >
-                  ${icon}
-              </button>`;
+    return scene.icon ? b2`<ha-icon .icon=${scene.icon}></ha-icon>` : entity ? b2`<ha-state-icon .hass=${this.hass} .stateObj=${entity}></ha-state-icon>` : b2`<ha-icon icon="mdi:palette"></ha-icon>`;
+  }
+  /** A scene as an icon, on a light's row or in its tile. */
+  sceneButton(scene) {
+    const name = this.sceneName(scene);
+    return b2`<button
+            class="icon-button scene ${this.flashed === scene.entity ? "flash" : ""}"
+            title=${name}
+            aria-label=${name}
+            ?disabled=${isUnavailable(this.hass?.states[scene.entity])}
+            @click=${() => this.activate(scene.entity)}
+        >
+            ${this.sceneIcon(scene)}
+        </button>`;
+  }
+  sceneTile(scene) {
+    const name = this.sceneName(scene);
+    return b2`<button
+            class="tile scene ${this.across.has(scene.entity) ? "across" : ""} ${this.flashed === scene.entity ? "flash" : ""}"
+            data-key=${scene.entity}
+            title=${name}
+            ?disabled=${isUnavailable(this.hass?.states[scene.entity])}
+            @click=${() => this.activate(scene.entity)}
+        >
+            ${this.sceneIcon(scene)}<span class="tile-name">${name}</span>
+        </button>`;
+  }
+  togglePill(light, room) {
+    const entity = this.hass?.states[light.entity];
+    const on = isOn(entity);
+    const name = room.names.get(light.entity);
+    return b2`<button
+            class="pill light ${on ? "on" : ""} ${isUnavailable(entity) ? "unavailable" : ""}"
+            style=${on ? `--light-color: ${this.colorOf(entity)}` : ""}
+            title=${this.lightTitle(entity, name)}
+            aria-pressed=${on ? "true" : "false"}
+            ?disabled=${isUnavailable(entity)}
+            @click=${() => this.call("homeassistant", "toggle", light.entity)}
+        >
+            ${this.lightIcon(light, entity)}<span>${name}</span>
+        </button>`;
+  }
+  scenePill(scene) {
+    const name = this.sceneName(scene);
+    return b2`<button
+            class="pill scene ${this.flashed === scene.entity ? "flash" : ""}"
+            title=${name}
+            ?disabled=${isUnavailable(this.hass?.states[scene.entity])}
+            @click=${() => this.activate(scene.entity)}
+        >
+            ${this.sceneIcon(scene)}<span>${name}</span>
+        </button>`;
   }
   dragStart(event, entity) {
     if (event.button > 0 || isUnavailable(this.hass?.states[entity])) {
@@ -1958,16 +2063,23 @@ var RoomLightsCard = class extends i4 {
     pending.delete(entity);
     this.pending = pending;
   }
-  /** Off when any light is on. On is the card's choice: all its lights, some of them, or a scene or script. */
+  /**
+   * With any light on, turns off what `turn_off` says: every light of the card, or the ones chosen. With every light
+   * off, turns on what `turn_on` says: all of them, the ones chosen, or a scene or script. A choice that names none of
+   * the card's lights counts as all of them.
+   */
   toggleRoom(ids, on) {
     const config = this.config;
+    const chosen = (list) => {
+      const found = (list ?? []).filter((id) => ids.includes(id));
+      return found.length ? found : ids;
+    };
     if (on) {
-      this.call("homeassistant", "turn_off", ids);
+      this.call("homeassistant", "turn_off", config.turn_off === "lights" ? chosen(config.turn_off_lights) : ids);
     } else if (config.turn_on === "scene" && config.turn_on_scene) {
       this.activate(config.turn_on_scene);
     } else {
-      const chosen = config.turn_on === "lights" ? (config.turn_on_lights ?? []).filter((id) => ids.includes(id)) : [];
-      this.call("homeassistant", "turn_on", chosen.length ? chosen : ids);
+      this.call("homeassistant", "turn_on", config.turn_on === "lights" ? chosen(config.turn_on_lights) : ids);
     }
   }
   /** A scene has no state to show it ran, so its button flashes instead. */
@@ -1998,24 +2110,29 @@ var RoomLightsCard = class extends i4 {
   }
   static get styles() {
     return [
+      lookHeader,
       i`
                 /*
-                 * A column, so that with a height of its own the header stays put and the lights and scenes below it scroll.
-                 * Its parts step in half a sections row (24 px and an 8 px gap), with 8 px of padding and Home Assistant's
-                 * default 1 px border at the top and bottom, so the header takes a row and two lines of lights or scenes
-                 * take another. A theme's own border width can't be taken off the padding: some themes set it unitless, which
-                 * makes the whole padding invalid. What such a border changes, fillRows takes up.
+                 * A column of the card's rows' height: the header at the top, and under it the groups of parts (the rows of
+                 * lights, the on/off lights' tiles and the scenes' tiles), each keeping its own 8 px gaps. What the rows
+                 * leave over goes evenly above, between and below the groups, which stay at least 12 px apart.
                  */
                 ha-card {
-                    /* ha-card's own transition covers every property, so a change in the rows filled would animate. */
-                    transition: none;
                     box-sizing: border-box;
+                    /* ha-card's own transition covers every property, so the card would change size slowly. */
+                    transition: none;
                     display: flex;
                     flex-direction: column;
                     overflow: hidden;
-                    container-type: inline-size;
-                    padding: 7px 12px;
-                    --rlc-quiet: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+                    padding: 16px;
+                    --light-off: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
+                    --warning: var(--warning-color, #ffa600);
+                    --warning-tint: color-mix(in srgb, var(--warning) 15%, transparent);
+                }
+
+                ha-card.narrow,
+                ha-card.compact {
+                    padding: 12px;
                 }
 
                 button {
@@ -2024,7 +2141,7 @@ var RoomLightsCard = class extends i4 {
                     background: none;
                     color: inherit;
                     font: inherit;
-                    text-align: left;
+                    text-align: start;
                     cursor: pointer;
                 }
 
@@ -2033,266 +2150,474 @@ var RoomLightsCard = class extends i4 {
                     cursor: default;
                 }
 
-                .header {
-                    flex: none;
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
+                button:focus-visible,
+                .bar:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
                 }
 
-                .room-icon {
-                    flex: none;
-                    display: grid;
-                    place-items: center;
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 50%;
-                    background: var(--rlc-quiet);
-                    color: var(--state-icon-color, var(--secondary-text-color));
-                    --mdc-icon-size: 22px;
-                }
-
-                span.room-icon {
-                    cursor: default;
-                }
-
-                .room-icon.on {
-                    color: var(--light-color, var(--state-light-active-color, #ff9800));
-                    background: color-mix(in srgb, var(--light-color, var(--state-light-active-color, #ff9800)) 25%, transparent);
-                }
-
-                /* A column, where the texts' negative margins add up instead of collapsing into one */
-                .title {
-                    flex: 1;
-                    min-width: 0;
+                .body {
+                    flex: 1 1 auto;
+                    min-height: 0;
                     display: flex;
                     flex-direction: column;
-                    align-items: flex-start;
+                    justify-content: space-evenly;
+                    gap: 12px;
+                    margin-top: 12px;
                 }
 
-                /*
-                 * The header steps in half rows too when its texts wrap: the name's lines are 32 px apart less 4 above and
-                 * below, the status's less 8, so one line of each makes the room icon's 40 px and each more line adds 32.
-                 * A card with no lights has no status, and its name takes the status's place in padding, half above it.
-                 */
-                .name {
-                    font-size: 16px;
-                    font-weight: var(--ha-font-weight-medium, 500);
-                    line-height: 32px;
-                    margin-block: -4px;
-                    overflow-wrap: anywhere;
+                .body:empty {
+                    display: none;
                 }
 
-                .title.alone {
-                    padding-block: 8px;
+                /* No line box of their own, which would drop their glyphs toward its baseline, below the middle. */
+                ha-icon,
+                ha-state-icon {
+                    display: flex;
+                    line-height: 0;
+                    pointer-events: none;
                 }
 
-                /* Held to a height, every text keeps to one line, so the height depends only on the width. */
-                .held .name,
-                .held .status,
-                .held .label,
-                .held .pill span,
-                .held .chip span {
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-
-                .held .name,
-                .held .status {
-                    display: block;
-                    max-width: 100%;
-                }
-
+                /* The status, a pill that shows: neutral while every light is off, in the light's colour while one is on. */
                 .status {
+                    flex: none;
+                    padding: 0 8px;
+                    border-radius: 999px;
                     font-size: 12px;
-                    line-height: 32px;
-                    margin-block: -8px;
-                    color: var(--secondary-text-color);
+                    line-height: 18px;
+                    white-space: nowrap;
                     font-variant-numeric: tabular-nums;
+                    color: var(--secondary-text-color);
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                }
+
+                .status.on {
+                    color: var(--primary-text-color);
+                    background: color-mix(in srgb, var(--look-state) 15%, transparent);
                 }
 
                 .icon-button {
                     flex: none;
                     display: grid;
                     place-items: center;
-                    width: 36px;
-                    height: 36px;
+                    width: 32px;
+                    height: 32px;
                     border-radius: 50%;
                     color: var(--secondary-text-color);
                     --mdc-icon-size: 20px;
                 }
 
-                .icon-button:hover:not(:disabled) {
-                    background: var(--rlc-quiet);
-                }
-
-                .adaptive {
-                    opacity: 0.45;
-                }
-
                 .adaptive.on {
-                    opacity: 1;
                     color: var(--primary-color);
                 }
 
-                /*
-                 * The padding, taken back by the margin, keeps a focused bar's or button's outline clear of the scrolling
-                 * sides and bottom. None at the top, where it would lie over the header and its room icon would take no taps.
-                 */
-                /* The room a whole row leaves over, when there is any, goes under the header. */
-                .body {
-                    flex: 1 1 auto;
-                    min-height: 0;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                    display: flex;
-                    flex-direction: column;
+                /* A row: the power button and the cog, always on their discs as the row's own buttons, the bar, the scenes. */
+                .rows {
+                    display: grid;
+                    grid-template-columns: 28px 28px minmax(0, 1fr) auto;
                     gap: 8px;
-                    margin: calc(8px + var(--rlc-spare, 0px)) -4px -4px;
-                    padding: 0 4px 4px;
+                    align-items: center;
                 }
 
-                /*
-                 * One grid for every light's row, so the bars start and end on the same lines: the names at their own
-                 * width, the bars taking the rest down to 96 px, and the scene icons. A name wraps, or held to a height is
-                 * cut short, only once its bar is down to that. A row's parts are the grid's own items, each in its column.
-                 */
-                .bars {
-                    display: grid;
-                    grid-template-columns: auto minmax(96px, 1fr) auto;
-                    align-items: center;
-                    row-gap: 8px;
+                .rows.bare {
+                    grid-template-columns: 28px 28px minmax(0, 1fr);
                 }
 
                 .row {
                     display: contents;
                 }
 
-                .label {
-                    grid-column: 1;
-                    min-width: 0;
-                    margin-inline-end: 6px;
-                    text-align: start;
-                    font-size: 13px;
-                    overflow-wrap: anywhere;
+                .rows .icon-button {
+                    width: 28px;
+                    height: 28px;
+                    --mdc-icon-size: 18px;
                 }
 
-                /*
-                 * A text that wraps steps in half rows too: lines 32 px apart, less 4 px above and below, make one line 24 px,
-                 * two 56 and three 88, so a long name keeps the card on the rows.
-                 */
-                .label,
-                .pill span,
-                .chip span {
-                    line-height: 32px;
-                    margin-block: -4px;
+                .rows .power,
+                .rows .cog {
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                }
+
+                .power.on {
+                    color: var(--light-color);
+                }
+
+                .rows .power.on {
+                    background: color-mix(in srgb, var(--light-color) 16%, transparent);
+                }
+
+                .row-scenes {
+                    display: flex;
+                    justify-content: flex-end;
                 }
 
                 .bar {
-                    grid-column: 2;
                     position: relative;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
                     min-width: 0;
-                    height: 24px;
-                    border-radius: 6px;
+                    height: 28px;
+                    padding: 0 10px;
+                    box-sizing: border-box;
+                    border-radius: 8px;
                     overflow: hidden;
-                    background: var(--rlc-quiet);
+                    background: var(--light-off);
                     cursor: pointer;
                     touch-action: pan-y;
                     user-select: none;
                 }
 
-                .bar:focus-visible {
-                    outline: 2px solid var(--primary-color);
-                    outline-offset: 2px;
+                /* An unavailable light is on the warning colour's tint, as a status is, with its icon in that colour. */
+                .bar.unavailable,
+                .tile.light.unavailable,
+                .pill.light.unavailable,
+                .compact-bar:has(.bar.unavailable),
+                .status.warning {
+                    background: var(--warning-tint);
+                }
+
+                .compact .bar.unavailable {
+                    background: none;
                 }
 
                 .bar.unavailable {
-                    opacity: 0.5;
                     cursor: default;
+                }
+
+                .status.warning {
+                    color: var(--primary-text-color);
+                }
+
+                /* Laid out whole even when only the icon shows, so measureMarks() can read the words' width. */
+                .mark {
+                    position: relative;
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    font-size: 12px;
+                    white-space: nowrap;
+                    --mdc-icon-size: 16px;
+                }
+
+                .mark.short .mark-text {
+                    position: absolute;
+                    inset-inline-end: 0;
+                    visibility: hidden;
+                }
+
+                .mark ha-icon,
+                .tile ha-icon.alert,
+                .pill ha-icon.alert {
+                    color: var(--warning);
+                }
+
+                /* The tint and the icon say it, and dimmed, the warning would be dimmed too. */
+                .tile.light:disabled,
+                .pill.light:disabled {
+                    opacity: 1;
                 }
 
                 .fill {
                     position: absolute;
                     inset: 0 auto 0 0;
                     background: var(--light-color);
-                    opacity: 0.6;
+                    opacity: 0.55;
+                    pointer-events: none;
+                    transition: width 0.6s ease-out;
+                }
+
+                .bar.dragging .fill {
+                    transition: none;
+                }
+
+                .bar-name,
+                .value {
+                    position: relative;
+                    white-space: nowrap;
                     pointer-events: none;
                 }
 
-                .row-scenes {
-                    grid-column: 3;
-                    display: flex;
-                    justify-content: flex-end;
-                    width: calc(var(--rlc-slots) * 24px);
-                    margin-inline-start: 6px;
-                }
-
-                .icon-button.scene {
-                    width: 24px;
-                    height: 24px;
-                    --mdc-icon-size: 17px;
+                .bar-name {
+                    flex: 1 1 auto;
+                    min-width: 0;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    font-size: 14px;
                 }
 
                 .value {
-                    position: absolute;
-                    top: 50%;
-                    right: 10px;
-                    transform: translateY(-50%);
+                    flex: none;
                     font-size: 12px;
-                    white-space: nowrap;
                     font-variant-numeric: tabular-nums;
+                }
+
+                /*
+                 * Tiles in two columns, each as wide as the tiles on it need, as measured, and at least a quarter of the
+                 * content less half the gap, so a line of two is never narrower than half the card. A tile whose content
+                 * doesn't fit beside another takes both. The tiles start at the left and leave the rest of a wide card empty.
+                 */
+                .tiles {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, min(max(var(--column), calc(25% - 4px)), calc(50% - 4px))));
+                    justify-content: start;
+                    gap: 8px;
+                }
+
+                .tile {
+                    position: relative;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    box-sizing: border-box;
+                    min-width: 0;
+                    height: 28px;
+                    padding: 0 10px 0 8px;
+                    border-radius: 8px;
+                    font-size: 13px;
+                    --mdc-icon-size: 18px;
+                }
+
+                .tile.across {
+                    grid-column: 1 / -1;
+                }
+
+                .tile-name {
+                    flex: 1 1 auto;
+                    min-width: 0;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
                     pointer-events: none;
                 }
 
-                .pills,
-                .chips {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 8px 6px;
+                .tile ha-state-icon,
+                .tile ha-icon,
+                .pill ha-state-icon,
+                .pill ha-icon {
+                    flex: none;
+                    color: var(--secondary-text-color);
                 }
 
-                .pill,
-                .chip {
+                /* A light is filled, as a thing with a state, and a scene is outlined, as an action, so the two never look alike. */
+                .tile.light,
+                .pill.light {
+                    background: var(--light-off);
+                }
+
+                .tile.light.on,
+                .pill.light.on {
+                    background: color-mix(in srgb, var(--light-color) 22%, transparent);
+                }
+
+                .tile.light.on ha-state-icon,
+                .pill.light.on ha-state-icon {
+                    color: var(--light-color);
+                }
+
+                /* Its outline drawn inside it, as a border would add to its height. */
+                .tile.scene,
+                .pill.scene {
+                    box-shadow: inset 0 0 0 1px var(--divider-color, rgba(127, 127, 127, 0.3));
+                }
+
+                .tile.has-scenes {
+                    padding-inline-end: 2px;
+                }
+
+                .cover {
+                    position: absolute;
+                    inset: 0;
+                    border-radius: inherit;
+                }
+
+                .cover:focus-visible {
+                    outline-offset: -2px;
+                }
+
+                /* After the cover and above it, so the scenes take their own clicks. */
+                .tile-scenes {
+                    position: relative;
+                    flex: none;
+                    display: flex;
+                    padding-inline-start: 4px;
+                    border-inline-start: 1px solid color-mix(in srgb, var(--secondary-text-color) 30%, transparent);
+                }
+
+                .tile-scenes .icon-button {
+                    width: 24px;
+                    height: 24px;
+                    --mdc-icon-size: 16px;
+                }
+
+                .tile.on .tile-scenes .icon-button {
+                    color: var(--primary-text-color);
+                }
+
+                .rows .scene {
+                    width: 28px;
+                    height: 28px;
+                    --mdc-icon-size: 18px;
+                }
+
+                /* Measuring: a tile at its content's own width. */
+                .tile.measuring {
+                    width: max-content;
+                }
+
+                .tile.measuring .tile-name {
+                    flex: none;
+                    overflow: visible;
+                }
+
+                .message {
+                    font-size: 13px;
+                    line-height: 20px;
+                    color: var(--secondary-text-color);
+                }
+
+                /* The compact layout: 16 px title, 24 px lines 8 px apart, the first 6 px under the header. */
+                .compact .look-title {
+                    font-size: 16px;
+                    line-height: 20px;
+                }
+
+                /* The bars are one group, and the rows' leftover room goes around the groups, as in the full layout. */
+                .compact .body {
+                    gap: 8px;
+                    margin-top: 6px;
+                }
+
+                .bars {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 8px;
+                }
+
+                /* The bar holds its light's power button and cog at its end, behind a divider. Only the bar is the slider. */
+                .compact-bar {
+                    display: flex;
+                    align-items: center;
+                    min-width: 0;
+                    height: 24px;
+                    border-radius: 6px;
+                    overflow: hidden;
+                    background: var(--light-off);
+                }
+
+                .compact .bar {
+                    flex: 1 1 auto;
+                    height: 24px;
+                    padding: 0 8px;
+                    border-radius: 0;
+                    background: none;
+                }
+
+                .compact .bar-name {
+                    font-size: 13px;
+                }
+
+                .bar-ends {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    height: 16px;
+                    padding: 0 2px 0 3px;
+                    border-inline-start: 1px solid color-mix(in srgb, var(--secondary-text-color) 30%, transparent);
+                }
+
+                .bar-ends .icon-button {
+                    width: 20px;
+                    height: 20px;
+                    --mdc-icon-size: 14px;
+                }
+
+                /* A line of pills that scrolls sideways into the card's padding, fading out at an end with more to show. */
+                .line {
+                    --fade-start: 0px;
+                    --fade-end: 24px;
+                    display: flex;
+                    gap: 6px;
+                    overflow-x: auto;
+                    scrollbar-width: none;
+                    margin-inline: -12px;
+                    padding-inline: 12px;
+                    mask-image: linear-gradient(
+                        to right,
+                        transparent 0,
+                        #000 var(--fade-start),
+                        #000 calc(100% - var(--fade-end)),
+                        transparent 100%
+                    );
+                    user-select: none;
+                }
+
+                .line.scrolled {
+                    --fade-start: 24px;
+                }
+
+                .line.at-end {
+                    --fade-end: 0px;
+                }
+
+                .line.dragging {
+                    cursor: grabbing;
+                }
+
+                .line::-webkit-scrollbar {
+                    display: none;
+                }
+
+                .pill {
+                    flex: none;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    height: 24px;
+                    padding: 0 10px 0 8px;
+                    border-radius: 999px;
+                    font-size: 12px;
+                    white-space: nowrap;
+                    --mdc-icon-size: 15px;
+                }
+
+                /* Adaptive Lighting, a pill that chooses on a line of its own. 24 px high, its border drawn inside it. */
+                .adaptive-pill {
+                    align-self: flex-start;
                     display: inline-flex;
                     align-items: center;
                     gap: 6px;
                     box-sizing: border-box;
                     max-width: 100%;
-                    min-height: 24px;
-                    padding: 0 10px 0 6px;
-                    border-radius: 12px;
-                    background: var(--rlc-quiet);
+                    height: 24px;
+                    padding: 0 10px 0 8px;
+                    border-radius: 999px;
                     font-size: 12px;
+                    white-space: nowrap;
+                    color: var(--primary-text-color);
+                    box-shadow: inset 0 0 0 1px var(--divider-color);
                     --mdc-icon-size: 15px;
                 }
 
-                /* A light is filled, as a thing with a state, and a scene is outlined, as an action, so the two never look alike. */
-                /* Its outline drawn inside it, as a border would add to its height and take it off the half-row step */
-                .chip {
-                    box-shadow: inset 0 0 0 1px var(--divider-color, rgba(127, 127, 127, 0.3));
-                    background: none;
-                }
-
-                .pill span,
-                .chip span {
+                .adaptive-pill span {
                     min-width: 0;
-                    overflow-wrap: anywhere;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
                 }
 
-                .pill ha-state-icon,
-                .chip ha-state-icon,
-                .chip ha-icon {
-                    flex: none;
+                .adaptive-pill ha-icon {
                     color: var(--secondary-text-color);
                 }
 
-                .pill.on {
-                    background: color-mix(in srgb, var(--state-light-active-color, #ff9800) 22%, transparent);
+                .adaptive-pill.on {
+                    color: var(--primary-color);
+                    box-shadow: inset 0 0 0 1px var(--primary-color);
+                    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
                 }
 
-                .pill.on ha-state-icon {
-                    color: var(--state-light-active-color, #ff9800);
+                .adaptive-pill.on ha-icon {
+                    color: var(--primary-color);
                 }
 
                 .flash {
@@ -2305,59 +2630,60 @@ var RoomLightsCard = class extends i4 {
                     }
                 }
 
-                .message {
-                    color: var(--secondary-text-color);
-                }
-
-                /*
-                 * The names on lines of their own above the bars when one doesn't fit beside its bar, as measured, and on a
-                 * held card below 280 px of content (306 px of card). A bar then has no name to make room for and gives way
-                 * as needed.
-                 */
-                .bars.above {
-                    grid-template-columns: auto minmax(0, 1fr) auto;
-                }
-
-                .bars.above .label {
-                    grid-column: 1 / -1;
-                    margin-inline-end: 0;
-                }
-
-                .bars.above .bar {
-                    grid-column: 1 / 3;
-                }
-
-                @container (max-width: 279px) {
-                    .held .bars {
-                        grid-template-columns: auto minmax(0, 1fr) auto;
+                @media (hover: hover) {
+                    button.room:hover {
+                        box-shadow: inset 0 0 0 1px var(--secondary-text-color);
                     }
 
-                    .held .label {
-                        grid-column: 1 / -1;
-                        margin-inline-end: 0;
+                    .icon-button:hover:not(:disabled) {
+                        color: var(--primary-text-color);
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                     }
 
-                    .held .bar {
-                        grid-column: 1 / 3;
+                    .rows .power:hover:not(:disabled),
+                    .rows .cog:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 24%, transparent);
+                    }
+
+                    .rows .power.on:hover:not(:disabled) {
+                        background: color-mix(in srgb, var(--light-color) 26%, transparent);
+                    }
+
+                    .bar:not(.unavailable):hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 20%, transparent);
+                    }
+
+                    .compact .bar:not(.unavailable):hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 8%, transparent);
+                    }
+
+                    button.tile:hover:not(:disabled),
+                    .tile.has-scenes:has(.cover:hover:not(:disabled)),
+                    .pill:hover:not(:disabled) {
+                        box-shadow: inset 0 0 0 1px var(--secondary-text-color);
+                    }
+
+                    .adaptive-pill:not(.on):hover:not(:disabled) {
+                        box-shadow: inset 0 0 0 1px var(--secondary-text-color);
                     }
                 }
 
-                /* Measuring: each name at its longest word, never broken inside one. */
-                .bars.measuring .label {
-                    width: min-content;
-                    overflow-wrap: normal;
+                @media (prefers-reduced-motion: reduce) {
+                    .flash {
+                        animation: none;
+                    }
+
+                    .fill {
+                        transition: none;
+                    }
                 }
-            `,
-      fadeStyles
+            `
     ];
   }
 };
 __decorateClass([
   n4({ attribute: false })
 ], RoomLightsCard.prototype, "hass", 2);
-__decorateClass([
-  n4({ attribute: false })
-], RoomLightsCard.prototype, "layout", 2);
 __decorateClass([
   r5()
 ], RoomLightsCard.prototype, "config", 2);
@@ -2372,16 +2698,16 @@ __decorateClass([
 ], RoomLightsCard.prototype, "flashed", 2);
 __decorateClass([
   r5()
-], RoomLightsCard.prototype, "filled", 2);
-__decorateClass([
-  r5()
-], RoomLightsCard.prototype, "spare", 2);
-__decorateClass([
-  r5()
 ], RoomLightsCard.prototype, "narrow", 2);
 __decorateClass([
   r5()
-], RoomLightsCard.prototype, "above", 2);
+], RoomLightsCard.prototype, "across", 2);
+__decorateClass([
+  r5()
+], RoomLightsCard.prototype, "column", 2);
+__decorateClass([
+  r5()
+], RoomLightsCard.prototype, "shortMarks", 2);
 RoomLightsCard = __decorateClass([
   t3("room-lights-card")
 ], RoomLightsCard);

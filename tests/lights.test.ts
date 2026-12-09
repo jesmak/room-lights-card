@@ -206,11 +206,11 @@ describe("scripts", () => {
 });
 
 describe("room state", () => {
-    it("averages the brightness of the dimmable lights that are on, and takes the colour of the first one on", () => {
+    it("counts the lights that are on, and takes the colour of the first one on", () => {
         const warm = makeHass({
             "light.ceiling_office_white": { state: "on", attributes: { brightness: 255, rgb_color: [255, 196, 135] } },
         });
-        expect(roomState(warm, OFFICE)).toEqual({ on: 3, total: 4, brightness: 70, color: "rgb(255, 196, 135)" });
+        expect(roomState(warm, OFFICE)).toEqual({ on: 3, total: 4, color: "rgb(255, 196, 135)" });
     });
 
     it("has no colour when the first light on has none, even if a later one has", () => {
@@ -227,15 +227,6 @@ describe("room state", () => {
     ])("%s is shown in its own colour or the theme's", (_case, rgb, color) => {
         const hass = makeHass({ "light.led_strip_office": { state: "on", attributes: { rgb_color: rgb } } });
         expect(lightColor(hass.states["light.led_strip_office"])).toBe(color);
-    });
-
-    it("has no brightness when only on/off lights are on", () => {
-        expect(roomState(makeHass(), ["light.desk_lamp", "light.ceiling_office_ring"])).toEqual({
-            on: 1,
-            total: 2,
-            brightness: undefined,
-            color: undefined,
-        });
     });
 
     it.each([

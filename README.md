@@ -1,30 +1,30 @@
 # Room lights card
 
 Home Assistant dashboard card for the lights of one room, with a brightness bar for each dimmable light, the other
-lights and switches as buttons, and the room's scenes, each placed by the lights it changes.
+lights and switches as tiles, and the room's scenes, each placed by the lights it changes.
 
 [![GitHub Release][releases-shield]][releases] [![GitHub Release Date][release-date-shield]][releases] [![Downloads][downloads-shield]][releases] [![Marketplace][marketplace-shield]][marketplace] [![License][license-shield]](LICENSE)
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/living-room-light.png#gh-light-mode-only" width="400" alt="A living room card with its downlights at 70% and a purple LED strip at 45% with two scene icons on its row, Adaptive Lighting on, and the room's Bright and Dim scenes as buttons">
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/living-room-dark.png#gh-dark-mode-only" width="400" alt="A living room card with its downlights at 70% and a purple LED strip at 45% with two scene icons on its row, Adaptive Lighting on, and the room's Bright and Dim scenes as buttons">
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/office-light.png#gh-light-mode-only" width="400" alt="An office card with the ceiling light at full, the ring off, a shelf strip at 30% with its own scenes, a desk lamp switched on as a button, and three room scenes">
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/office-dark.png#gh-dark-mode-only" width="400" alt="An office card with the ceiling light at full, the ring off, a shelf strip at 30% with its own scenes, a desk lamp switched on as a button, and three room scenes">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/living-room-light.png#gh-light-mode-only" width="400" alt="A living room card with its downlights at 70% and a purple LED strip at 45% with two scene icons on its row, Adaptive Lighting on, and the room's Bright and Dim scenes as tiles">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/living-room-dark.png#gh-dark-mode-only" width="400" alt="A living room card with its downlights at 70% and a purple LED strip at 45% with two scene icons on its row, Adaptive Lighting on, and the room's Bright and Dim scenes as tiles">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/office-light.png#gh-light-mode-only" width="400" alt="An office card with the ceiling light at full, the ring off, a shelf strip at 30% with its own scenes, a desk lamp switched on as a tile, and three room scenes">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/office-dark.png#gh-dark-mode-only" width="400" alt="An office card with the ceiling light at full, the ring off, a shelf strip at 30% with its own scenes, a desk lamp switched on as a tile, and three room scenes">
 </p>
 
 ## What is it?
 
-A custom card that puts a room's lights in one compact card. Its header has the room's icon, which turns the room's
-lights on and off, its name, and how bright the room is and how many of its lights are on. Below it, each dimmable
-light has a bar that shows and sets its brightness in the light's own colour, and lights that can only be switched on
-and off, and switches such as a socket for seasonal lights, are buttons.
+A custom card that puts a room's lights in one card. Its header has the room's icon, which turns the room's lights on
+and off, its name, and how many of its lights are on. Below it, each dimmable light has a row with a power button, a
+cog for its settings and a bar that shows and sets its brightness in the light's own colour. Lights that can only be
+switched on and off, and switches such as a socket for seasonal lights, are tiles.
 
-Scenes go where they belong. A scene that changes only one of the card's lights sits on that light's row as an icon,
-such as a bright and a dim scene for an LED strip, and the rest are named buttons at the bottom of the card. The card
-finds this out from the scenes themselves, so a card set up from an area needs no placing by hand.
+Scenes go where they belong. A scene that changes only one of the card's lights sits with that light as an icon, such
+as a bright and a dim scene for an LED strip, and the rest are named tiles of their own. The card finds this out from
+the scenes themselves, so a card set up from an area needs no placing by hand.
 
 A button in the card's settings fills in an area's lights and scenes. Colours, colour temperature and effects are
-left to Home Assistant's own dialog, which opens from a light's name.
+left to Home Assistant's own dialog, which opens from a light's cog.
 
 ## Installation
 
@@ -44,84 +44,84 @@ left to Home Assistant's own dialog, which opens from a light's name.
 
 ## Options
 
-| Name                | Type   | Description                                                                                                                                                                                                                                                                                                                                                    | Default                                                                         |
-| ------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `type`              | string | `custom:room-lights-card`                                                                                                                                                                                                                                                                                                                                      | required                                                                        |
-| `area`              | string | The room's area. Gives the card its name and icon. Without one, see [the card with no area](#the-card-with-no-area)                                                                                                                                                                                                                                            |                                                                                 |
-| `name`              | string | Replaces the name in the header                                                                                                                                                                                                                                                                                                                                | the area's name, "Lights"                                                       |
-| `icon`              | string | Replaces the icon in the header                                                                                                                                                                                                                                                                                                                                | the area's icon                                                                 |
-| `lights`            | list   | Lights and switches, each an entity id or an object with its name                                                                                                                                                                                                                                                                                              |                                                                                 |
-| `scenes`            | list   | Scenes and scripts, each an entity id or an object with its name, icon and place                                                                                                                                                                                                                                                                               |                                                                                 |
-| `adaptive_lighting` | string | An [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) switch, turned on and off from the header                                                                                                                                                                                                                                              |                                                                                 |
-| `turn_on`           | string | What the room's icon turns on, `all` lights, the `lights` in `turn_on_lights`, or a `scene`                                                                                                                                                                                                                                                                    | `all`                                                                           |
-| `turn_on_lights`    | list   | The lights the icon turns on when `turn_on` is `lights`                                                                                                                                                                                                                                                                                                        |                                                                                 |
-| `turn_on_scene`     | string | The scene or script the icon starts when `turn_on` is `scene`                                                                                                                                                                                                                                                                                                  |                                                                                 |
-| `height_mode`       | string | How tall the card is. `auto` fits its content, `fixed` keeps it at `height`, `max` lets it grow up to `max_height`. In `fixed` and `max` the lights and scenes scroll below the header, which stays in view, and the card never gets lower than its header and one light bar. A height in grid rows, set in the layout tab of a sections view, is used instead | `fixed` when `height` is set, `max` when only `max_height` is, otherwise `auto` |
-| `height`            | number | The card's height in pixels, for `fixed`                                                                                                                                                                                                                                                                                                                       |                                                                                 |
-| `max_height`        | number | The card's greatest height in pixels, for `max`                                                                                                                                                                                                                                                                                                                |                                                                                 |
-| `row_step`          | string | How the card rounds its height on automatic rows in a sections view, with `height_mode` `auto` or `max`. `full` rounds up to whole rows, `half` to half rows, which saves space but may leave the cards under it half a row off the rows of the sections beside it                                                                                             | `full`                                                                          |
-| `scroll_indicator`  | string | How the lights and scenes show that there are more when they scroll in a card held to a height. `both` fades the edges where they run on and shows a thin scrollbar, `fade` only fades the edges, `scrollbar` only shows the scrollbar                                                                                                                         | `both`                                                                          |
+| Name                | Type   | Description                                                                                                              | Default                   |
+| ------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| `type`              | string | `custom:room-lights-card`                                                                                                | required                  |
+| `layout`            | string | `full` takes a whole section's width, `compact` half a section, with each part on a single line. See [layouts](#layouts) | `full`                    |
+| `area`              | string | The room's area. Gives the card its name and icon. Without one, see [the card with no area](#the-card-with-no-area)      |                           |
+| `name`              | string | Replaces the name in the header                                                                                          | the area's name, "Lights" |
+| `icon`              | string | Replaces the icon in the header                                                                                          | the area's icon           |
+| `lights`            | list   | Lights and switches, each an entity id or an object with its name                                                        |                           |
+| `scenes`            | list   | Scenes and scripts, each an entity id or an object with its name, icon and place                                         |                           |
+| `adaptive_lighting` | string | An [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) switch, turned on and off from the header        |                           |
+| `turn_on`           | string | What the room's icon turns on, `all` lights, the `lights` in `turn_on_lights`, or a `scene`                              | `all`                     |
+| `turn_on_lights`    | list   | The lights the icon turns on when `turn_on` is `lights`                                                                  |                           |
+| `turn_on_scene`     | string | The scene or script the icon starts when `turn_on` is `scene`                                                            |                           |
+| `turn_off`          | string | What the room's icon turns off, `all` lights or the `lights` in `turn_off_lights`                                        | `all`                     |
+| `turn_off_lights`   | list   | The lights the icon turns off when `turn_off` is `lights`                                                                |                           |
 
 Each item of `lights` is an entity id, or an object with these keys:
 
 | Name     | Type   | Description                                                        |
 | -------- | ------ | ------------------------------------------------------------------ |
-| `entity` | string | A light, or a switch, which is shown as a button                   |
+| `entity` | string | A light, or a switch, which is shown as a tile                     |
 | `name`   | string | Replaces the [name the card makes](#names) from the light's device |
+| `icon`   | string | Replaces the entity's own icon on its tile. A bar has no icon      |
 
 Each item of `scenes` is an entity id, or an object with these keys:
 
-| Name       | Type   | Description                                                                               | Default      |
-| ---------- | ------ | ----------------------------------------------------------------------------------------- | ------------ |
-| `entity`   | string | A scene or a script                                                                       | required     |
-| `name`     | string | Replaces the scene's own name, such as "Bright" for "Living room bright"                  | the entity's |
-| `icon`     | string | Replaces the scene's own icon                                                             | the entity's |
-| `position` | string | `auto`, `room` for the buttons at the bottom, or a dimmable light's entity id for its row | `auto`       |
+| Name       | Type   | Description                                                                          | Default      |
+| ---------- | ------ | ------------------------------------------------------------------------------------ | ------------ |
+| `entity`   | string | A scene or a script                                                                  | required     |
+| `name`     | string | Replaces the scene's own name, such as "Bright" for "Living room bright"             | the entity's |
+| `icon`     | string | Replaces the scene's own icon                                                        | the entity's |
+| `position` | string | `auto`, `room` for a tile of its own, or a light's entity id to put it with that one | `auto`       |
 
-Every option can be set in the card's visual editor, except `height_mode`, `height` and `max_height`, which are set in
-YAML. In a sections view the layout tab sets the card's height. They are for where there is no layout tab, such as a
-masonry or panel view, or a stack or other card the card is inside, even in a sections view.
+Every option can be set in the card's visual editor.
 
 Adaptive Lighting makes four switches for each room, and the editor offers them all. Pick the main one, the one without
 Sleep Mode, Adapt Brightness or Adapt Color in its name. The others turn only one part of it on and off.
 
 ## What it shows
 
-- **The header:** the room's icon, in the colour of the first light that is on, its name, and its state, such as
-  "60% · 2/3 on". The brightness is the average of the dimmable lights that are on. Adaptive Lighting's switch sits
-  at the right end when one is set, lit while it is on.
-- **A bar for each dimmable light,** filled to its brightness in the light's own colour, with its name in front. Tap
-  or drag it to set the brightness. The change is sent when the bar is let go, so a light gets one command per drag,
-  and nothing is sent when the touch turns out to be a scroll. Letting go at the far left turns the light off. With the
-  keyboard, the arrow keys move a bar by 5%, Page Up and Page Down by 10%, Home turns the light off and End sets it to
-  full. A light that is unavailable says so and can't be set.
-- **A button for each other light and switch,** lit while it is on. A tap switches it.
-- **The scenes,** as icons on a light's row or as named buttons at the bottom (below). A scene has no state of its
-  own to show, so its button flashes when it starts.
+- **The header:** the room's icon, in the colour of the first light that is on, its name, and how many lights are on,
+  "Off", "2/3 on", or "On" for a card of one light, tinted in the light's colour while any is on. Adaptive Lighting's
+  switch sits at the right end when one is set, lit while it is on.
+- **A row for each dimmable light:** a power button, a cog that opens the light's dialog, and a bar filled to its
+  brightness in the light's own colour, with its name inside and its brightness while it is on. Tap or drag the bar to
+  set the brightness. The change is sent when the bar is let go, so a light gets one command per drag, and nothing is
+  sent when the touch turns out to be a scroll. Letting go at the far left turns the light off. With the keyboard, the
+  arrow keys move a bar by 5%, Page Up and Page Down by 10%, Home turns the light off and End sets it to full. A light
+  that is unavailable says so and can't be set.
+- **A tile for each other light and switch,** lit while it is on. A tap switches it.
+- **The scenes,** as icons with a light or as named tiles of their own (below). A scene has no state of its own to
+  show, so its button flashes when it starts.
 
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/garden-light.png#gh-light-mode-only" width="510" alt="A garden card with the lanterns as a bar with their scenes, and a floodlight, terrace lights, a terrace socket and string lights as buttons, two of them lit">
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/garden-dark.png#gh-dark-mode-only" width="510" alt="A garden card with the lanterns as a bar with their scenes, and a floodlight, terrace lights, a terrace socket and string lights as buttons, two of them lit">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/garden-light.png#gh-light-mode-only" width="510" alt="A garden card with the lanterns as a bar with their scenes, and a floodlight, terrace lights, a terrace socket and string lights as tiles, two of them lit">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/garden-dark.png#gh-dark-mode-only" width="510" alt="A garden card with the lanterns as a bar with their scenes, and a floodlight, terrace lights, a terrace socket and string lights as tiles, two of them lit">
 
-Clicking a light's name opens its dialog, for its colour, colour temperature and effects. On a card with only one
-light the name is left out, and the room's name opens the dialog instead.
+A light's cog opens its dialog, for its colour, colour temperature and effects. On a card with only one light, its
+name is left out of the bar, as the card's title already says it.
 
 ## Where scenes go
 
 A scene lists the entities it sets. The card compares them with its own lights and switches, either directly or
 through a light group, and leaves out what isn't on the card, such as a wall switch's relay or a palette.
 
-- A scene that changes **one** of the card's lights goes on that light's row. When that one is an on/off light or a
-  switch, which is a button with no row, the scene goes with the room's buttons at the bottom.
-- A scene that changes **two or more** of them, a light and a switch included, goes with the room's buttons.
-- **A script's** state doesn't tell what it changes, so on the card it goes with the room's buttons too.
+- A scene that changes **one** of the card's lights goes with that light, on a dimmable light's row, or inside an
+  on/off light's or a switch's tile, at its end.
+- A scene that changes **two or more** of them, a light and a switch included, is a tile of its own under the lights.
+- **A script's** state doesn't tell what it changes, so on the card it is a tile of its own too.
 
-So a scene called "Bright" may sit on a row in one room and at the bottom in another, depending on which lights it
-changes. To put a scene elsewhere, set its `position` to `room` or to a dimmable light's entity id.
+So a scene called "Bright" may sit on a row in one room and as a tile in another, depending on which lights it
+changes. To put a scene elsewhere, set its `position` to `room` or to a light's entity id. In the compact layout every
+scene is on one line under the lights, wherever it would be in the full layout.
 
 ## Turning the room on and off
 
-When any of the card's lights is on, the room's icon turns all of them off. When all are off, it turns on what
-`turn_on` says:
+When any of the card's lights is on, the room's icon turns off what `turn_off` says, every light of the card with
+`all`, or only the lights in `turn_off_lights` with `lights`, such as everything but a night light. When all are off,
+it turns on what `turn_on` says.
 
 - **`all`** turns every light of the card on. Each comes back as it last was, its brightness, colour and effect
   included.
@@ -129,6 +129,9 @@ When any of the card's lights is on, the room's icon turns all of them off. When
   LED strip, which would otherwise come back in its last effect. With Adaptive Lighting, this is usually the right
   one, as Adaptive Lighting then sets the brightness and colour itself.
 - **`scene`** starts the scene or script in `turn_on_scene`.
+
+The two are set apart, so a room can turn on only its ceiling lights and still turn off every light in it. A list that
+names none of the card's lights counts as all of them.
 
 ## Filling in from an area
 
@@ -157,8 +160,8 @@ Without an area the card holds what belongs to no single room, such as scenes an
 several rooms. Its name is "Lights" unless one is set. It has no toggle unless it has lights of its own, as turning off
 every light in the house would also turn off the screens and status lights that are lights in Home Assistant.
 
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/moods-light.png#gh-light-mode-only" width="510" alt="A card with no area, holding a movie night scene and Christmas and disco scripts as buttons">
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/moods-dark.png#gh-dark-mode-only" width="510" alt="A card with no area, holding a movie night scene and Christmas and disco scripts as buttons">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/moods-light.png#gh-light-mode-only" width="510" alt="A card with no area, holding a movie night scene and Christmas and disco scripts as tiles">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/moods-dark.png#gh-dark-mode-only" width="510" alt="A card with no area, holding a movie night scene and Christmas and disco scripts as tiles">
 
 With no area chosen, the fill button fills in the scenes and scripts that change the lights of two or more areas, and
 no lights.
@@ -170,26 +173,39 @@ otherwise the device's name and the light's own, such as "Ceiling light Ring" fo
 left out, as the card already says it, so "Downlights living room" is "Downlights" on the living room's card. A name
 set in `lights` replaces it.
 
-## Sizes
+## Layouts
 
-In a sections view the card takes a whole section by default and can be made as narrow as half of one. Its parts follow
-the view's rows. The header takes one row, and the bars, the buttons and the scenes are each half a row, so two of them
-fill a row. With an odd number of them, the card ends on a whole row with half a row of room under the header, or with
-`row_step: half` ends half a row sooner. A name that wraps adds half a row for each line it takes. With `max_height`, it
-grows the same way up to that height rounded down to its rows, so it stays on the rows when it reaches it too.
+**`full`** takes a whole section's width in a sections view, and no less, so its tiles always have room for their names.
+The bars of one card all start and end at the same lines, however many scene icons their rows have. The tiles are in
+two columns, as wide as their names need and at least half the card together, and a tile whose name needs more than
+half the narrowest card's room takes both.
 
-Names and buttons wrap rather than being cut. When a light's name doesn't fit beside its bar without breaking a word or
-making its row taller, every name takes a line of its own above its bar, and held to a height, they do so on a card
-narrower than 306 px.
-The bars of one card all end at the same line, however many scene icons their rows have. Held to a height, the card
-keeps every name to one line, cut short with the whole name as a tooltip.
+**`compact`** fits in half a section. Its title is smaller and its status is left out, as the room's icon shows by its
+colour whether a light is on. Each part is a single line. Adaptive Lighting's switch is a pill under the header, each
+dimmable light a bar with its power button and cog inside the bar at its end, the on/off lights a line of pills and
+every scene another. A line of pills that doesn't fit scrolls sideways, by touch, or by dragging it or turning the wheel with a mouse.
 
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/narrow-light.png#gh-light-mode-only" width="250" alt="The office card at half a section wide with longer names, which don't fit beside the bars, so each light's name is on its own line above its bar">
-<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/narrow-dark.png#gh-dark-mode-only" width="250" alt="The office card at half a section wide with longer names, which don't fit beside the bars, so each light's name is on its own line above its bar">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/compact-light.png#gh-light-mode-only" width="210" alt="The office card in the compact layout, its three lights as bars with their power buttons and cogs inside them, the desk lamp as a pill and the scenes on a line under it">
+<img src="https://raw.githubusercontent.com/jesmak/room-lights-card/main/docs/images/compact-dark.png#gh-dark-mode-only" width="210" alt="The office card in the compact layout, its three lights as bars with their power buttons and cogs inside them, the desk lamp as a pill and the scenes on a line under it">
 
-The card follows the theme. The bars, buttons and the room's icon use `--state-light-active-color` for a light that has
+The card's height follows from what it holds, never from its width or what its lights are doing. It is the header and
+a line for each dimmable light, each line of tiles or each part of the compact layout, ending on a whole row of a
+sections view. Names that don't fit are cut short, with the whole name as a tooltip.
+
+The card follows the theme. The bars, tiles and the room's icon use `--state-light-active-color` for a light that has
 no colour of its own, or whose colour is so close to white that it wouldn't show against a light theme. Adaptive
 Lighting's switch uses `--primary-color` while it is on.
+
+## Upgrading from 1.x
+
+A card with `height_mode`, `height`, `max_height`, `row_step` or `scroll_indicator` shows an error that names them
+until they are removed. They have nothing in their place, as the card's height now follows from what it holds. A card
+that needs to be narrower than a whole section can use `layout: compact`.
+
+Everything else carries over. The room's icon turns off every light as before, unless `turn_off` says otherwise. A
+light's dialog now opens from its cog rather than from its name, the on/off lights are tiles rather than buttons, and a
+scene that changes one of them sits in its tile rather than with the room's scenes. The header no longer shows the
+average brightness.
 
 ## Examples
 
@@ -213,6 +229,22 @@ adaptive_lighting: switch.adaptive_lighting_living_room
 turn_on: lights
 turn_on_lights:
   - light.living_room_downlights
+```
+
+### Half a section, keeping a night light on
+
+```yaml
+type: custom:room-lights-card
+layout: compact
+area: bedroom
+lights:
+  - light.bedroom_ceiling
+  - light.bedroom_reading_lamp
+  - light.bedroom_night_light
+turn_off: lights
+turn_off_lights:
+  - light.bedroom_ceiling
+  - light.bedroom_reading_lamp
 ```
 
 ### A garden with a socket
@@ -283,6 +315,7 @@ the file the Marketplace installs and is committed to the repository.
 | `src/room-lights-card.ts` | The card itself                                                              |
 | `src/editor.ts`           | The visual editor, and filling in from an area                               |
 | `src/lights.ts`           | Areas, light groups, where scenes go, the room's state and the lights' names |
+| `src/layout.ts`           | How many rows each layout takes, from the config                             |
 | `src/localize/languages/` | The card's texts, one JSON file per language                                 |
 | `docs/screenshots.json`   | The made-up data the README's screenshots are taken from                     |
 | `tests/`                  | Tests, run with vitest, on a made-up house in `tests/fixtures.ts`            |

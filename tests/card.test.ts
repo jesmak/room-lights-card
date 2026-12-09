@@ -15,11 +15,10 @@ const OFFICE: Partial<RoomLightsCardConfig> = {
     scenes: ["scene.office_bright", "scene.office_music", { entity: "scene.office_strip_night", name: "Night" }, "script.office_script"],
 };
 
-async function card(hass: HomeAssistant, config: Partial<RoomLightsCardConfig>, layout?: string): Promise<RoomLightsCard> {
+async function card(hass: HomeAssistant, config: Partial<RoomLightsCardConfig>): Promise<RoomLightsCard> {
     const element = document.createElement("room-lights-card");
     element.setConfig({ type: "custom:room-lights-card", ...config } as RoomLightsCardConfig);
     element.hass = hass;
-    element.layout = layout;
     document.body.append(element);
     await element.updateComplete;
     return element;
@@ -44,43 +43,40 @@ describe("room-lights-card", () => {
         vi.useRealTimers();
     });
 
-    it("shows dimmable lights as bars, the rest as buttons, and each scene where it belongs", async () => {
+    it("shows dimmable lights as rows with bars, the rest as tiles, and each scene where it belongs", async () => {
         const element = await card(makeHass(), OFFICE);
-        expect(text(root(element).querySelector(".name"))).toBe("Office");
-        expect(all(element, ".row .label").map(text)).toEqual(["Ceiling Light", "Ceiling Ring", "LED strip"]);
-        expect(all(element, ".pill").map(text)).toEqual(["Desk lamp"]);
+        expect(text(root(element).querySelector(".look-title"))).toBe("Office");
+        expect(all(element, ".row .bar-name").map(text)).toEqual(["Ceiling Light", "Ceiling Ring", "LED strip"]);
+        expect(all(element, ".tile.light").map(text)).toEqual(["Desk lamp"]);
         // The night scene sets the strip alone, so it sits on the strip's row. The others are the room's.
-        const strip = all(element, ".row")[2];
-        expect(strip.querySelector(".scene")?.getAttribute("title")).toBe("Night");
-        expect(all(element, ".chip").map(text)).toEqual(["Office bright", "Office music", "Office script"]);
+        expect(all(element, ".row-scenes")[2].querySelector(".scene")?.getAttribute("title")).toBe("Night");
+        expect(all(element, ".tile.scene").map(text)).toEqual(["Office bright", "Office music", "Office script"]);
     });
 
-    it("says how bright the room is and how many lights are on, in the viewer's language", async () => {
+    it("says how many lights are on in the viewer's language, and a bar's brightness only while it is on", async () => {
         const element = await card(makeHass({}, "fi"), OFFICE);
-        expect(text(root(element).querySelector(".status"))).toBe("70 % · 3/4 päällä");
-        expect(all(element, ".value").map(text)).toEqual(["100 %", "Pois", "40 %"]);
+        expect(text(root(element).querySelector(".status"))).toBe("3/4 päällä");
+        expect(all(element, ".bar").map((bar) => text(bar.querySelector(".value")))).toEqual(["100 %", "", "40 %"]);
     });
 
     it.each([
-        ["the average of the dimmable lights on, and the count", OFFICE.lights, {}, "70% · 3/4 on"],
+        ["the count of the lights on", OFFICE.lights, {}, "3/4 on"],
         [
             "only an on/off light on",
             OFFICE.lights,
             { "light.ceiling_office_white": { state: "off" }, "light.led_strip_office": { state: "off" } },
-            "On · 1/4 on",
+            "1/4 on",
         ],
-        ["a single light, without a count", ["light.ceiling_office_white"], {}, "100%"],
+        ["a single light, without a count", ["light.ceiling_office_white"], {}, "On"],
         ["everything off", ["light.ceiling_office_ring"], {}, "Off"],
-        ["everything unavailable", ["light.bar_strip"], {}, "Unavailable"],
-        ["one unavailable and one on", ["light.bar_strip", "light.ceiling_office_white"], {}, "100% · 1/2 on"],
-        ["a switch alone on", ["light.ceiling_office_ring", "switch.terrace_socket"], {}, "On · 1/2 on"],
+        ["one unavailable and one on", ["light.bar_strip", "light.ceiling_office_white"], {}, "1/2 on"],
+        ["a switch alone on", ["light.ceiling_office_ring", "switch.terrace_socket"], {}, "1/2 on"],
         [
             "several lights, all unavailable",
             ["light.bar_strip", "light.ceiling_office_ring"],
             { "light.ceiling_office_ring": { state: "unavailable" } },
             "Unavailable",
         ],
-        ["a single on/off light on", ["light.desk_lamp"], {}, "On"],
         ["several lights, one unavailable and the rest off", ["light.bar_strip", "light.ceiling_office_ring"], {}, "Off"],
         ["a single switch on", ["switch.terrace_socket"], {}, "On"],
     ])("status with %s", async (_case, lights, states, status) => {
@@ -91,7 +87,7 @@ describe("room-lights-card", () => {
     it("turns off every light of the card when a switch alone is on", async () => {
         const hass = makeHass();
         const element = await card(hass, { lights: ["light.ceiling_office_ring", "switch.terrace_socket"] });
-        (root(element).querySelector(".room-icon") as HTMLElement).click();
+        (root(element).querySelector("button.room") as HTMLElement).click();
         expect(hass.callService).toHaveBeenCalledWith("homeassistant", "turn_off", {
             entity_id: ["light.ceiling_office_ring", "switch.terrace_socket"],
         });
@@ -108,14 +104,7 @@ describe("room-lights-card", () => {
         };
         element.hass = renamed;
         await element.updateComplete;
-        expect(all(element, ".row .label").map(text)).toContain("Shelf strip");
-    });
-
-    it("turns off every light of the card when any is on", async () => {
-        const hass = makeHass();
-        const element = await card(hass, OFFICE);
-        (root(element).querySelector(".room-icon") as HTMLElement).click();
-        expect(hass.callService).toHaveBeenCalledWith("homeassistant", "turn_off", { entity_id: OFFICE.lights });
+        expect(all(element, ".row .bar-name").map(text)).toContain("Shelf strip");
     });
 
     describe("turning the room on", () => {
@@ -148,7 +137,7 @@ describe("room-lights-card", () => {
             const hass = makeHass(allOff);
             const element = await card(hass, { ...OFFICE, ...extra } as Partial<RoomLightsCardConfig>);
             expect(text(root(element).querySelector(".status"))).toBe("Off");
-            (root(element).querySelector(".room-icon") as HTMLElement).click();
+            (root(element).querySelector("button.room") as HTMLElement).click();
             expect(hass.callService).toHaveBeenCalledWith(...expected);
         });
     });
@@ -349,10 +338,8 @@ describe("room-lights-card", () => {
             element.hass.callService = hass.callService;
             await element.updateComplete;
             const bar = all(element, ".bar")[2];
-            expect(text(bar.querySelector(".value"))).toBe("Unavailable");
-            expect((bar.querySelector(".fill") as HTMLElement).style.width).toBe("0%");
+            expect(text(bar.querySelector(".mark"))).toBe("Unavailable");
             vi.advanceTimersByTime(400);
-            element.remove();
             expect(hass.callService).not.toHaveBeenCalled();
         });
 
@@ -454,46 +441,65 @@ describe("room-lights-card", () => {
         });
     });
 
-    it("toggles an on/off light from its button, and starts a scene from its own", async () => {
+    it("toggles an on/off light from its tile, a dimmable one from its power button, and starts a scene from its own", async () => {
         const hass = makeHass();
         const element = await card(hass, OFFICE);
-        (root(element).querySelector(".pill") as HTMLElement).click();
+        (root(element).querySelector(".tile.light") as HTMLElement).click();
         expect(hass.callService).toHaveBeenCalledWith("homeassistant", "toggle", { entity_id: "light.desk_lamp" });
-        (all(element, ".chip")[2] as HTMLElement).click();
+        (all(element, ".row .power")[1] as HTMLElement).click();
+        expect(hass.callService).toHaveBeenCalledWith("homeassistant", "toggle", { entity_id: "light.ceiling_office_ring" });
+        (all(element, ".tile.scene")[2] as HTMLElement).click();
         expect(hass.callService).toHaveBeenCalledWith("script", "turn_on", { entity_id: "script.office_script" });
     });
 
-    it("puts a scene of an on/off light with the room's, as it has no row", async () => {
-        const element = await card(makeHass(), {
-            area: "garden",
-            lights: ["light.lanterns", "light.floodlight", "switch.terrace_socket"],
-            scenes: ["scene.floodlight_on", "scene.terrace_only"],
-        });
-        expect(all(element, ".chip").map(text)).toEqual(["Floodlight on", "Terrace only"]);
-        expect(all(element, ".row .scene")).toEqual([]);
+    it("opens a light's own dialog from its cog", async () => {
+        const element = await card(makeHass(), OFFICE);
+        const opened = vi.fn();
+        element.addEventListener("hass-more-info", (event) => opened((event as CustomEvent).detail));
+        (all(element, ".row .cog")[2] as HTMLElement).click();
+        expect(opened).toHaveBeenCalledWith({ entityId: "light.led_strip_office" });
     });
 
-    it.each(["light.floodlight", "switch.terrace_socket"])("puts a scene placed by hand on %s with the room's", async (position) => {
+    it("puts a scene of an on/off light in its tile, behind a cover that toggles the light", async () => {
+        const hass = makeHass();
+        const element = await card(hass, {
+            area: "garden",
+            lights: ["light.lanterns", "light.floodlight", "switch.terrace_socket"],
+            scenes: ["scene.floodlight_on", "scene.terrace_only", "scene.garden_evening"],
+        });
+        const tiles = all(element, ".tile.light");
+        expect(tiles.map((tile) => tile.querySelector(".tile-scenes .scene")?.getAttribute("title"))).toEqual([
+            "Floodlight on",
+            "Terrace only",
+        ]);
+        expect(all(element, ".tile.scene").map(text)).toEqual(["Garden evening"]);
+        (tiles[0].querySelector(".cover") as HTMLElement).click();
+        expect(hass.callService).toHaveBeenCalledWith("homeassistant", "toggle", { entity_id: "light.floodlight" });
+        (tiles[0].querySelector(".scene") as HTMLElement).click();
+        expect(hass.callService).toHaveBeenCalledWith("scene", "turn_on", { entity_id: "scene.floodlight_on" });
+    });
+
+    it.each([
+        ["an on/off light", "light.floodlight", 0],
+        ["a switch", "switch.terrace_socket", 1],
+    ])("puts a scene placed by hand on %s in its tile", async (_case, position, tile) => {
         const element = await card(makeHass(), {
             lights: ["light.lanterns", "light.floodlight", "switch.terrace_socket"],
             scenes: [{ entity: "scene.garden_evening", position }],
         });
-        expect(all(element, ".chip").map(text)).toEqual(["Garden evening"]);
-        expect(all(element, ".row .scene")).toEqual([]);
+        expect(all(element, ".tile.scene")).toEqual([]);
+        expect(all(element, ".tile.light")[tile].querySelector(".scene")?.getAttribute("title")).toBe("Garden evening");
     });
 
-    it("leaves the label out with a single light, whose dialog its name opens", async () => {
+    it("leaves the name out of the bar of a single light, as the title says it", async () => {
         const element = await card(makeHass(), {
             area: "living_room",
             lights: ["light.downlights_living"],
             scenes: ["scene.living_bright"],
         });
-        expect(all(element, ".label")).toEqual([]);
+        expect(text(root(element).querySelector(".bar-name"))).toBe("");
         expect(all(element, ".row .scene").length).toBe(1);
-        const opened = vi.fn();
-        element.addEventListener("hass-more-info", (event) => opened((event as CustomEvent).detail));
-        (root(element).querySelector("button.name") as HTMLElement).click();
-        expect(opened).toHaveBeenCalledWith({ entityId: "light.downlights_living" });
+        expect(all(element, ".row .power").length).toBe(1);
     });
 
     it("toggles Adaptive Lighting from the header", async () => {
@@ -513,24 +519,62 @@ describe("room-lights-card", () => {
         const hass = makeHass();
         const element = await card(hass, { area: "living_room", lights: ["light.bar_strip"] });
         const bar = all(element, ".bar")[0];
-        expect(text(bar.querySelector(".value"))).toBe("Unavailable");
-        expect(text(root(element).querySelector(".status"))).toBe("Unavailable");
+        expect(text(bar.querySelector(".mark"))).toBe("Unavailable");
+        expect(bar.querySelector(".mark")?.getAttribute("title")).toBe("Unavailable");
+        expect(text(root(element).querySelector(".status.warning"))).toBe("Unavailable");
         measure(bar);
         pointer(bar, "pointerdown", 100);
         pointer(bar, "pointerup", 100);
         expect(hass.callService).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["full", ".tile.light"],
+        ["compact", ".pill.light"],
+    ])("marks an unavailable on/off light with the warning icon and says so in its tooltip, in the %s layout", async (layout, selector) => {
+        const hass = makeHass({ "light.desk_lamp": { state: "unavailable" } });
+        const element = await card(hass, { ...OFFICE, layout: layout as "full" | "compact" });
+        const lamp = root(element).querySelector(selector)!;
+        expect(lamp.classList.contains("unavailable")).toBe(true);
+        expect(lamp.querySelector("ha-icon.alert")).not.toBeNull();
+        expect(lamp.querySelector("ha-state-icon")).toBeNull();
+        expect(lamp.getAttribute("title")).toMatch(/, unavailable$/);
+    });
+
+    it.each([
+        ["full", ".tile.light"],
+        ["compact", ".pill.light"],
+    ])("shows the icon set for an on/off light in the %s layout", async (layout, selector) => {
+        const lights = [...OFFICE.lights!.filter((light) => light !== "light.desk_lamp"), { entity: "light.desk_lamp", icon: "mdi:lamp" }];
+        const element = await card(makeHass(), { ...OFFICE, lights, layout: layout as "full" | "compact" });
+        const icon = root(element).querySelector(`${selector} ha-state-icon`) as HTMLElement & { icon?: string };
+        expect(icon.icon).toBe("mdi:lamp");
+    });
+
+    it("puts Adaptive Lighting's switch before the status, so the status ends every header", async () => {
+        const element = await card(makeHass(), {
+            area: "living_room",
+            lights: ["light.downlights_living"],
+            adaptive_lighting: "switch.adaptive_living",
+        });
+        expect([...root(element).querySelector(".look-header")!.children].map((child) => child.classList[0])).toEqual([
+            "look-disc",
+            "look-title",
+            "icon-button",
+            "status",
+        ]);
+    });
+
     it("has no toggle without lights, as a card of scenes spanning rooms", async () => {
         const element = await card(makeHass(), { name: "Moods", scenes: ["scene.both_rooms", "script.disco"] });
-        expect(root(element).querySelector("button.room-icon")).toBeNull();
+        expect(root(element).querySelector("button.room")).toBeNull();
         expect(root(element).querySelector(".status")).toBeNull();
-        expect(all(element, ".chip").map(text)).toEqual(["Both rooms", "Disco"]);
+        expect(all(element, ".tile.scene").map(text)).toEqual(["Both rooms", "Disco"]);
     });
 
     it("asks for something to show when it has nothing", async () => {
         const element = await card(makeHass(), {});
-        expect(text(root(element).querySelector(".name"))).toBe("Lights");
+        expect(text(root(element).querySelector(".look-title"))).toBe("Lights");
         expect(text(root(element).querySelector(".message"))).toBe("Choose an area, lights or scenes in the card's settings.");
     });
 
@@ -540,188 +584,176 @@ describe("room-lights-card", () => {
     });
 
     it.each([
-        ["its content", undefined, {}, ""],
-        ["a fixed height", undefined, { height_mode: "fixed" as const, height: 240, max_height: 400 }, "height: 240px"],
-        ["a maximum height", undefined, { max_height: 400 }, "max-height: 400px"],
-        ["grid rows in a sections view", "grid", { height: 240, grid_options: { rows: 6 } }, "height: 100%"],
-    ])("sizes itself by %s", async (_name, layout, extra, style) => {
-        const element = await card(makeHass(), { ...OFFICE, ...extra }, layout);
-        expect(root(element).querySelector("ha-card")!.getAttribute("style") ?? "").toBe(style);
-    });
-
-    // happy-dom lays nothing out, so the body's last part ends where `bottom` says, under 7 px of padding and a 1 px border,
-    // drawn at `scale`, as a dialog opening draws the card.
-    it.each([
-        ["under its limit, on the rows its content needs", 200, 1, "max-height: 376px; min-height: 248px", "--rlc-spare: 40px"],
-        ["over its limit, on the limit rounded down to the rows", 600, 1, "max-height: 376px; min-height: 376px", ""],
-        ["a fraction of a pixel over a row, on the next one", 112.4, 1, "max-height: 376px; min-height: 184px", "--rlc-spare: 63px"],
-        ["drawn scaled, in the layout's pixels", 208, 0.8, "max-height: 376px; min-height: 248px", "--rlc-spare: 32px"],
-    ])("grows up to a limit on automatic rows %s", async (_name, bottom, scale, style, spare) => {
-        const element = await card(makeHass(), { ...OFFICE, max_height: 400, grid_options: { rows: "auto" } }, "grid");
-        const haCard = root(element).querySelector<HTMLElement>("ha-card")!;
-        Object.defineProperty(haCard, "clientWidth", { value: 460, configurable: true });
-        haCard.getBoundingClientRect = () => ({ top: 0, width: 460 * scale }) as DOMRect;
-        const body = root(element).querySelector<HTMLElement>(".body")!;
-        (body.lastElementChild as HTMLElement).getBoundingClientRect = () => ({ bottom: bottom * scale }) as DOMRect;
-        vi.spyOn(window, "getComputedStyle").mockReturnValue({
-            paddingBottom: "7px",
-            borderBottomWidth: "1px",
-            width: "460px",
-        } as CSSStyleDeclaration);
-        (element as unknown as { fillRows(): void }).fillRows();
-        vi.restoreAllMocks();
-        await element.updateComplete;
-        expect(haCard.getAttribute("style")).toBe(style);
-        expect(root(element).querySelector(".body")!.getAttribute("style")).toBe(spare);
-    });
-
-    // Held to 300 px, the room left over goes between the header and the content while it is less than a row, and
-    // otherwise under the content. A scrolled body counts at its whole length.
-    it.each([
-        ["a little room under the header", 260, 0, "--rlc-spare: 32px"],
-        ["a row or more under the content", 200, 0, ""],
-        ["nothing for a scrolled body longer than the card", 280, 100, ""],
-    ])("held to a height, puts %s", async (_name, bottom, scrolled, spare) => {
-        const element = await card(makeHass(), { ...OFFICE, height: 300, grid_options: { rows: "auto" } }, "grid");
-        const haCard = root(element).querySelector<HTMLElement>("ha-card")!;
-        Object.defineProperty(haCard, "clientWidth", { value: 460, configurable: true });
-        haCard.getBoundingClientRect = () => ({ top: 0, width: 460, height: 300 }) as DOMRect;
-        const body = root(element).querySelector<HTMLElement>(".body")!;
-        Object.defineProperty(body, "scrollTop", { value: scrolled, configurable: true });
-        (body.lastElementChild as HTMLElement).getBoundingClientRect = () => ({ bottom }) as DOMRect;
-        vi.spyOn(window, "getComputedStyle").mockReturnValue({
-            paddingBottom: "7px",
-            borderBottomWidth: "1px",
-            width: "460px",
-        } as CSSStyleDeclaration);
-        (element as unknown as { fillRows(): void }).fillRows();
-        vi.restoreAllMocks();
-        await element.updateComplete;
-        expect(haCard.getAttribute("style")).toBe("height: 300px");
-        expect(root(element).querySelector(".body")!.getAttribute("style")).toBe(spare);
-    });
-
-    /** The card's body, taller than the room it has, as happy-dom lays nothing out. */
-    async function overflowing(element: RoomLightsCard): Promise<HTMLElement> {
-        const body = root(element).querySelector(".body") as HTMLElement;
-        Object.defineProperty(body, "scrollHeight", { value: 600, configurable: true });
-        Object.defineProperty(body, "clientHeight", { value: 200, configurable: true });
-        element.requestUpdate();
-        await element.updateComplete;
-        return body;
-    }
-
-    it.each([
-        ["held to a height", undefined, { height: 300 }, ["fade-bottom"]],
-        ["held up to a limit", undefined, { max_height: 300 }, ["fade-bottom"]],
-        ["held by rows in a sections view", "grid", { grid_options: { rows: 4 } }, ["fade-bottom"]],
+        ["an unknown layout", { layout: "line" }, "common.invalid_layout", /^Invalid layout\./],
         [
-            "held to a height with automatic rows in a sections view",
-            "grid",
-            { height: 300, grid_options: { rows: "auto" } },
-            ["fade-bottom"],
+            "an unknown way of turning the room on",
+            { turn_on: "scenes" },
+            "common.invalid_turn_on",
+            /^Invalid way of turning the lights on\./,
         ],
-        ["held by the older layout options' rows in a sections view", "grid", { layout_options: { grid_rows: 4 } }, ["fade-bottom"]],
-        ["never in auto", undefined, {}, []],
-        ["never in auto with automatic rows in a sections view", "grid", { grid_options: { rows: "auto" } }, []],
-        ["never by grid rows outside a sections view", undefined, { grid_options: { rows: 4 } }, []],
-    ])("fades the bottom edge of the body that runs past it when %s", async (_name, layout, extra, expected) => {
-        const body = await overflowing(await card(makeHass(), { ...OFFICE, ...extra }, layout));
-        expect(["fade-top", "fade-bottom"].filter((name) => body.classList.contains(name))).toEqual(expected);
-    });
-
-    it("lets go of the body's fade when the card goes from held to auto, and fades it again when held again", async () => {
-        const element = await card(makeHass(), { ...OFFICE, height: 300 });
-        const body = await overflowing(element);
-        expect([...body.classList].filter((name) => name.startsWith("fade"))).toEqual(["fades", "fade-bottom"]);
-        element.setConfig({ type: "custom:room-lights-card", ...OFFICE } as RoomLightsCardConfig);
-        await element.updateComplete;
-        expect([...body.classList].filter((name) => name.startsWith("fade"))).toEqual([]);
-        element.setConfig({ type: "custom:room-lights-card", ...OFFICE, height: 300 } as RoomLightsCardConfig);
-        await element.updateComplete;
-        expect([...body.classList].filter((name) => name.startsWith("fade"))).toEqual(["fades", "fade-bottom"]);
-    });
-
-    it("is never held lower than its header and one line of lights", async () => {
-        const element = await card(makeHass(), { ...OFFICE, height_mode: "fixed", height: 50 });
-        expect(element.getGridOptions().min_rows).toBe(2);
-        expect(root(element).querySelector("ha-card")!.getAttribute("style")).toBe("height: 88px");
-    });
-
-    it.each([
-        ["a whole section", {}, 88],
-        ["11 columns, where a light's name goes above its bar", { grid_options: { columns: 11 } }, 120],
-        ["the older layout options' half section", { layout_options: { grid_columns: 2 } }, 120],
-    ])("at %s keeps room for the first light's name when held", async (_name, extra, minimum) => {
-        // The columns are Home Assistant's own, outside the card's config type
-        const element = await card(makeHass(), { ...OFFICE, ...extra, height_mode: "fixed", height: 50 } as never);
-        expect(root(element).querySelector("ha-card")!.getAttribute("style")).toBe(`height: ${minimum}px`);
-        expect(element.getGridOptions().min_rows).toBe(2);
-    });
-
-    it("needs no room for a name above the bar with a single light", async () => {
-        const element = await card(makeHass(), {
-            area: "office",
-            lights: ["light.desk_lamp"],
-            grid_options: { columns: 6 },
-            height: 50,
-        } as never);
-        expect(root(element).querySelector("ha-card")!.getAttribute("style")).toBe("height: 88px");
-    });
-
-    it("marks itself held, for its one-line texts, only while held to a height", async () => {
-        expect(
-            root(await card(makeHass(), { ...OFFICE, height: 200 }))
-                .querySelector("ha-card")!
-                .classList.contains("held"),
-        ).toBe(true);
-        expect(
-            root(await card(makeHass(), OFFICE, "grid"))
-                .querySelector("ha-card")!
-                .classList.contains("held"),
-        ).toBe(false);
-    });
-
-    it("puts the header before the body, which holds the bars, the buttons and the scenes", async () => {
-        const element = await card(makeHass(), { ...OFFICE, height_mode: "fixed", height: 200 });
-        const haCard = root(element).querySelector("ha-card")!;
-        expect([...haCard.children].map((child) => child.classList[0])).toEqual(["header", "body"]);
-        expect([...haCard.querySelector(".body")!.children].map((child) => child.className)).toEqual(["bars", "pills", "chips"]);
-    });
-
-    it("refuses a height that isn't a positive number of pixels, and an unknown height mode, with an error about the height", () => {
+        [
+            "an unknown way of turning the room off",
+            { turn_off: "scene" },
+            "common.invalid_turn_off",
+            /^Invalid way of turning the lights off\./,
+        ],
+    ])("refuses %s, with an error that says so", (_case, extra, key, start) => {
         const element = document.createElement("room-lights-card");
-        const config = (extra: Record<string, unknown>) => ({ type: "custom:room-lights-card", ...OFFICE, ...extra }) as never;
-        const error = translate(browserLanguage(), "common.invalid_height");
-        expect(error).toMatch(/^Invalid height\./);
-        for (const value of ["300px", 0, -10]) {
-            expect(() => element.setConfig(config({ max_height: value }))).toThrow(error);
-            expect(() => element.setConfig(config({ height: value }))).toThrow(error);
-        }
-        expect(() => element.setConfig(config({ height_mode: "tall" }))).toThrow(error);
-        // Left empty in YAML, each is unset.
-        expect(() => element.setConfig(config({ height_mode: null, height: null, max_height: null }))).not.toThrow();
+        const error = translate(browserLanguage(), key);
+        expect(error).toMatch(start);
+        expect(() => element.setConfig({ type: "custom:room-lights-card", ...OFFICE, ...extra } as never)).toThrow(error);
     });
 
-    it("refuses a row step other than whole or half rows, with an error about the rounding", () => {
+    it("names the removed options that are still set", () => {
         const element = document.createElement("room-lights-card");
-        const config = (extra: Record<string, unknown>) => ({ type: "custom:room-lights-card", ...OFFICE, ...extra }) as never;
-        const error = translate(browserLanguage(), "common.invalid_row_step");
-        expect(error).toMatch(/^Invalid rounding\./);
-        expect(() => element.setConfig(config({ row_step: "quarter" }))).toThrow(error);
-        expect(() => element.setConfig(config({ row_step: "half" }))).not.toThrow();
-        expect(() => element.setConfig(config({ row_step: null }))).not.toThrow();
+        const config = { type: "custom:room-lights-card", ...OFFICE, height: 300, row_step: "half", scroll_indicator: "fade" } as never;
+        expect(() => element.setConfig(config)).toThrow(
+            "These options are no longer used, height, row_step, scroll_indicator. Remove them.",
+        );
     });
 
-    it("refuses an unknown way of turning the room on, with an error about turning the lights on", () => {
-        const element = document.createElement("room-lights-card");
-        const config = (extra: Record<string, unknown>) => ({ type: "custom:room-lights-card", ...OFFICE, ...extra }) as never;
-        const error = translate(browserLanguage(), "common.invalid_turn_on");
-        expect(error).toMatch(/^Invalid way of turning the lights on\./);
-        expect(() => element.setConfig(config({ turn_on: "scenes" }))).toThrow(error);
-        for (const value of ["all", "lights", "scene", null]) {
-            expect(() => element.setConfig(config({ turn_on: value }))).not.toThrow();
-        }
+    describe("turning the room off", () => {
+        it.each([
+            ["every light by default", {}, OFFICE.lights],
+            [
+                "the chosen lights",
+                { turn_off: "lights", turn_off_lights: ["light.led_strip_office", "light.downlights_living"] },
+                ["light.led_strip_office"],
+            ],
+            ["every light when none chosen is on the card", { turn_off: "lights", turn_off_lights: ["light.gone"] }, OFFICE.lights],
+        ])("turns off %s", async (_case, extra, expected) => {
+            const hass = makeHass();
+            const element = await card(hass, { ...OFFICE, ...extra } as Partial<RoomLightsCardConfig>);
+            (root(element).querySelector("button.room") as HTMLElement).click();
+            expect(hass.callService).toHaveBeenCalledWith("homeassistant", "turn_off", { entity_id: expected });
+        });
+    });
+
+    describe("size", () => {
+        it.each([
+            // 2 of border, 32 of padding, the header's 32, then 12 and three rows of 28 px 8 apart, 12 and a tile, 12 and two lines of tiles
+            ["full", {}, 5, { columns: 12, min_columns: 12, max_columns: 12 }],
+            // 2 of border, 24 of padding, the header's 32, 6, then three bars, the tiles' line and the scenes', 24 px 8 apart
+            ["compact", { layout: "compact" }, 4, { columns: 6, min_columns: 6 }],
+        ])("counts the %s layout's rows from its config, and sets its height by them", async (_case, extra, rows, columns) => {
+            const element = await card(makeHass(), { ...OFFICE, ...extra } as Partial<RoomLightsCardConfig>);
+            expect(element.getGridOptions()).toEqual({ ...columns, rows, min_rows: rows, max_rows: rows });
+            expect(element.getCardSize()).toBe(rows);
+            expect(root(element).querySelector("ha-card")!.getAttribute("style")).toBe(`height: ${rows * 64 - 8}px`);
+        });
+
+        it("doesn't change its rows as the lights are switched", async () => {
+            const element = await card(makeHass(), OFFICE);
+            const before = element.getGridOptions();
+            element.hass = makeHass({
+                "light.ceiling_office_white": { state: "off" },
+                "light.led_strip_office": { state: "off" },
+                "light.desk_lamp": { state: "off" },
+            });
+            await element.updateComplete;
+            expect(element.getGridOptions()).toEqual(before);
+        });
+    });
+
+    describe("compact", () => {
+        it("puts each light's power button and cog inside its bar, and every scene on one line", async () => {
+            const hass = makeHass();
+            const element = await card(hass, { ...OFFICE, layout: "compact" });
+            expect(all(element, ".compact-bar").map((bar) => text(bar.querySelector(".bar-name")))).toEqual([
+                "Ceiling Light",
+                "Ceiling Ring",
+                "LED strip",
+            ]);
+            expect(all(element, ".compact-bar .bar-ends .power").length).toBe(3);
+            expect(all(element, ".line")[0].querySelectorAll(".pill.light").length).toBe(1);
+            expect([...all(element, ".line")[1].querySelectorAll(".pill.scene")].map((pill) => pill.getAttribute("title"))).toEqual([
+                "Office bright",
+                "Office music",
+                "Night",
+                "Office script",
+            ]);
+            expect(root(element).querySelector(".status")).toBeNull();
+            (all(element, ".compact-bar .power")[0] as HTMLElement).click();
+            expect(hass.callService).toHaveBeenCalledWith("homeassistant", "toggle", { entity_id: "light.ceiling_office_white" });
+        });
+
+        describe("a line of pills", () => {
+            /** A line 150 px wide holding 400 px of pills, as happy-dom lays nothing out. */
+            async function scenesLine(hass: HomeAssistant, fits = false): Promise<[RoomLightsCard, HTMLElement]> {
+                const element = await card(hass, { ...OFFICE, layout: "compact" });
+                const line = all(element, ".line")[1] as HTMLElement;
+                Object.defineProperty(line, "clientWidth", { configurable: true, value: 150 });
+                Object.defineProperty(line, "scrollWidth", { configurable: true, value: fits ? 150 : 400 });
+                return [element, line];
+            }
+
+            const mouse = (line: Element, type: string, clientX: number): boolean =>
+                line.dispatchEvent(new PointerEvent(type, { clientX, button: 0, pointerId: 1, pointerType: "mouse", bubbles: true }));
+
+            it("is dragged sideways with a mouse once it has moved 4 px, and the drag's click starts no scene", async () => {
+                const hass = makeHass();
+                const [, line] = await scenesLine(hass);
+                const pill = line.querySelector(".pill.scene") as HTMLElement;
+                mouse(pill, "pointerdown", 100);
+                mouse(pill, "pointermove", 98);
+                expect(line.scrollLeft).toBe(0);
+                mouse(pill, "pointermove", 60);
+                expect(line.scrollLeft).toBe(40);
+                mouse(pill, "pointerup", 60);
+                pill.click();
+                expect(hass.callService).not.toHaveBeenCalled();
+                pill.click();
+                expect(hass.callService).toHaveBeenCalledTimes(1);
+            });
+
+            it("isn't dragged by touch, which scrolls it as any scroller", async () => {
+                const [, line] = await scenesLine(makeHass());
+                line.dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, pointerId: 1, pointerType: "touch", bubbles: true }));
+                line.dispatchEvent(new PointerEvent("pointermove", { clientX: 40, pointerId: 1, pointerType: "touch", bubbles: true }));
+                expect(line.scrollLeft).toBe(0);
+            });
+
+            it("scrolls with a mouse's wheel while it has more to show, and leaves the page's scrolling alone when it fits", async () => {
+                const [, line] = await scenesLine(makeHass());
+                const wheel = new WheelEvent("wheel", { deltaY: 30, bubbles: true, cancelable: true });
+                line.dispatchEvent(wheel);
+                expect(line.scrollLeft).toBe(30);
+                expect(wheel.defaultPrevented).toBe(true);
+                const [, fitting] = await scenesLine(makeHass(), true);
+                const still = new WheelEvent("wheel", { deltaY: 30, bubbles: true, cancelable: true });
+                fitting.dispatchEvent(still);
+                expect(still.defaultPrevented).toBe(false);
+            });
+
+            it("fades out at an end only while it has more to show past it, also when it fits and never scrolls", async () => {
+                const [element, line] = await scenesLine(makeHass());
+                element.requestUpdate();
+                await element.updateComplete;
+                expect([line.classList.contains("scrolled"), line.classList.contains("at-end")]).toEqual([false, false]);
+                line.scrollLeft = 250;
+                line.dispatchEvent(new Event("scroll"));
+                expect([line.classList.contains("scrolled"), line.classList.contains("at-end")]).toEqual([true, true]);
+                const [fitting, fits] = await scenesLine(makeHass(), true);
+                fitting.requestUpdate();
+                await fitting.updateComplete;
+                expect(fits.classList.contains("at-end")).toBe(true);
+            });
+        });
+
+        it("has Adaptive Lighting as a pill of its own under the header", async () => {
+            const hass = makeHass();
+            const element = await card(hass, {
+                layout: "compact",
+                area: "living_room",
+                lights: ["light.downlights_living"],
+                adaptive_lighting: "switch.adaptive_living",
+            });
+            expect(root(element).querySelector(".look-header .adaptive")).toBeNull();
+            const pill = root(element).querySelector(".body > .adaptive-pill") as HTMLElement;
+            expect(pill.classList.contains("on")).toBe(true);
+            pill.click();
+            expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", { entity_id: "switch.adaptive_living" });
+        });
     });
 
     it("follows its size again when it comes back to the page, with no render between", async () => {
@@ -894,7 +926,7 @@ describe("editor", () => {
         });
     });
 
-    it("leaves the default scroll indicator out of the configuration, and keeps a chosen one", () => {
+    it("leaves the default layout and ways of turning the room on and off out of the configuration, and keeps chosen ones", () => {
         const editor = document.createElement("room-lights-card-editor");
         editor.hass = hass;
         const before = { type: "custom:room-lights-card", area: "office" };
@@ -905,9 +937,12 @@ describe("editor", () => {
             (editor as unknown as { valueChanged(event: { detail: { value: RoomLightsCardConfig } }): void }).valueChanged({
                 detail: { value },
             });
-        valueChanged({ ...before, scroll_indicator: "both" });
-        valueChanged({ ...before, scroll_indicator: "scrollbar" });
-        expect(changed.mock.calls.map((call) => call[0])).toEqual([before, { ...before, scroll_indicator: "scrollbar" }]);
+        valueChanged({ ...before, layout: "full", turn_on: "all", turn_off: "all" });
+        valueChanged({ ...before, layout: "compact", turn_off: "lights", turn_off_lights: ["light.a"] });
+        expect(changed.mock.calls.map((call) => call[0])).toEqual([
+            before,
+            { ...before, layout: "compact", turn_off: "lights", turn_off_lights: ["light.a"] },
+        ]);
     });
 
     it("writes the configuration as short as it reads the same", () => {
@@ -916,7 +951,11 @@ describe("editor", () => {
                 type: "custom:room-lights-card",
                 area: "office",
                 name: "",
-                lights: [{ entity: "light.a" }, { entity: "light.b", name: "B" }],
+                lights: [
+                    { entity: "light.a", icon: "" },
+                    { entity: "light.b", name: "B" },
+                    { entity: "light.c", icon: "mdi:lamp" },
+                ],
                 scenes: [
                     { entity: "scene.a", position: "auto" },
                     { entity: "scene.b", position: "room", icon: "" },
@@ -929,7 +968,7 @@ describe("editor", () => {
         ).toEqual({
             type: "custom:room-lights-card",
             area: "office",
-            lights: ["light.a", { entity: "light.b", name: "B" }],
+            lights: ["light.a", { entity: "light.b", name: "B" }, { entity: "light.c", icon: "mdi:lamp" }],
             scenes: ["scene.a", { entity: "scene.b", position: "room" }],
         });
         expect(compact({ type: "x", turn_on: "scene", turn_on_scene: "scene.a", turn_on_lights: [] })).toEqual({
@@ -937,5 +976,6 @@ describe("editor", () => {
             turn_on: "scene",
             turn_on_scene: "scene.a",
         });
+        expect(compact({ type: "x", turn_off: "all", turn_off_lights: ["light.a"] })).toEqual({ type: "x" });
     });
 });

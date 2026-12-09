@@ -1,7 +1,7 @@
 {
     "name": "room-lights-card",
-    "version": "1.2.0",
-    "description": "Home Assistant dashboard card for the lights of one room: a bar per dimmable light, on/off lights as pills, and the room's scenes placed by the lights they touch",
+    "version": "2.0.0",
+    "description": "Home Assistant dashboard card for the lights of one room, with a bar per dimmable light, on/off lights as tiles, and the room's scenes placed by the lights they touch",
     "keywords": [
         "home-assistant",
         "homeassistant",
