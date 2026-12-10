@@ -1,11 +1,12 @@
 /**
- * The card's visual editor: the layout, the area, with a button that fills in its lights and scenes, the name and icon,
+ * The card's visual editor: the layout, the name and icon, the area, with a button that fills in its lights and scenes,
  * the lights and scenes themselves, Adaptive Lighting's switch, and what turning the room on and off does.
  */
 import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+import { editorHelperStyle, helperOf, layoutField } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { areaLights, areaScenes, domainOf, lightName, lightsIn, lightsOf, scenesOf } from "./lights";
 import type { ScriptTargets } from "./lights";
@@ -140,17 +141,7 @@ export class RoomLightsCardEditor extends LitElement {
         // Separate forms, so that each list's helper, which Home Assistant's list of objects doesn't show, sits under it.
         return html`
             ${this.form(data, [
-                {
-                    name: "layout",
-                    required: true,
-                    selector: {
-                        select: {
-                            mode: "dropdown",
-                            options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) })),
-                        },
-                    },
-                },
-                { name: "area", selector: { area: {} } },
+                layoutField(LAYOUTS, (key) => this.text(key)),
                 {
                     type: "grid",
                     name: "",
@@ -159,19 +150,21 @@ export class RoomLightsCardEditor extends LitElement {
                         { name: "icon", selector: { icon: { placeholder: area?.icon ?? undefined } } },
                     ],
                 },
+                { name: "area", selector: { area: {} } },
             ])}
             <div class="fill">
                 <ha-button appearance="filled" size="small" @click=${this.fill}>${this.text("editor.fill")}</ha-button>
-                <p class="helper">${this.text("editor.fill_helper")}</p>
+                <p class="editor-helper">${this.text("editor.fill_helper")}</p>
             </div>
             ${this.form(data, [this.lightsField()])}
-            <p class="helper">${this.text("editor.lights_helper")}</p>
+            <p class="editor-helper">${this.text("editor.lights_helper")}</p>
             ${this.form(data, [this.scenesField(lights, area?.name)])}
-            <p class="helper">${this.text("editor.scenes_helper")}</p>
+            <p class="editor-helper">${this.text("editor.scenes_helper")}</p>
             ${this.form(data, [
                 { name: "adaptive_lighting", selector: { entity: { filter: [{ domain: "switch", integration: "adaptive_lighting" }] } } },
                 {
                     name: "turn_on",
+                    required: true,
                     selector: {
                         select: {
                             mode: "dropdown",
@@ -191,6 +184,7 @@ export class RoomLightsCardEditor extends LitElement {
                     : []),
                 {
                     name: "turn_off",
+                    required: true,
                     selector: {
                         select: {
                             mode: "dropdown",
@@ -290,30 +284,26 @@ export class RoomLightsCardEditor extends LitElement {
     }
 
     static get styles(): CSSResultGroup {
-        return css`
-            ha-form {
-                display: block;
-                margin-bottom: 8px;
-            }
+        return [
+            editorHelperStyle,
+            css`
+                ha-form {
+                    display: block;
+                    margin-bottom: 8px;
+                }
 
-            .fill {
-                margin: 0 0 16px;
-                padding: 0 16px;
-            }
+                .fill {
+                    margin: 0 0 24px;
+                    padding: 0 16px;
+                }
 
-            .fill .helper {
-                margin: 6px 0 0;
-                padding: 0;
-            }
-
-            .helper {
-                margin: 0 0 16px;
-                padding: 0 16px;
-                font-size: 12px;
-                line-height: 1.4;
-                color: var(--secondary-text-color);
-            }
-        `;
+                /* The area's helper sits under its button, inside the button's padding. */
+                .fill .editor-helper {
+                    margin: 6px 0 0;
+                    padding: 0;
+                }
+            `,
+        ];
     }
 
     private valueChanged(event: CustomEvent<{ value: RoomLightsCardConfig }>): void {
@@ -335,9 +325,7 @@ export class RoomLightsCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        const key = `editor.${name}_helper`;
-        const helper = translate(this.language(), key);
-        return helper === key ? undefined : helper;
+        return helperOf((key) => this.text(key), name);
     }
 
     private language(): string {

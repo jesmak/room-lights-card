@@ -29,7 +29,7 @@
         "layout_compact": "Compact",
         "layout_line": "Line",
         "area": "Area",
-        "area_helper": "Gives the card its name and icon.",
+        "area_helper": "Gives the card its name and icon",
         "fill": "Fill in from the area",
         "fill_helper": "Replaces the card's lights and scenes with the chosen area's. Without an area, the card's contents are replaced with the scenes that change the lights of several areas.",
         "name": "Name",
