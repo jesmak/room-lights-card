@@ -676,7 +676,6 @@ export class RoomLightsCard extends LitElement {
         const label = this.text(on ? "common.light_off" : "common.light_on", { name: room.names.get(light.entity)! });
         return html`<button
             class="icon-button power ${on ? "on" : ""}"
-            style=${on ? `--light-color: ${this.colorOf(entity)}` : ""}
             title=${label}
             aria-label=${label}
             aria-pressed=${on ? "true" : "false"}
@@ -1129,7 +1128,7 @@ export class RoomLightsCard extends LitElement {
                 }
 
                 .line-layout .power.on {
-                    background: color-mix(in srgb, var(--light-color) 16%, transparent);
+                    background: color-mix(in srgb, var(--power-on) 16%, transparent);
                 }
 
                 .line-layout.drop-1 .power,
@@ -1224,12 +1223,17 @@ export class RoomLightsCard extends LitElement {
                     background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                 }
 
+                /* The power button is Home Assistant's own on colour for a light, whatever colour the light shines in. */
+                .power {
+                    --power-on: var(--state-light-active-color, #ff9800);
+                }
+
                 .power.on {
-                    color: var(--light-color);
+                    color: var(--power-on);
                 }
 
                 .rows .power.on {
-                    background: color-mix(in srgb, var(--light-color) 16%, transparent);
+                    background: color-mix(in srgb, var(--power-on) 16%, transparent);
                 }
 
                 .row-scenes {
@@ -1632,7 +1636,7 @@ export class RoomLightsCard extends LitElement {
                     }
 
                     .rows .power.on:hover:not(:disabled) {
-                        background: color-mix(in srgb, var(--light-color) 26%, transparent);
+                        background: color-mix(in srgb, var(--power-on) 26%, transparent);
                     }
 
                     .bar:not(.unavailable):hover {
