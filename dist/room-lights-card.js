@@ -610,6 +610,32 @@ var KEY_STEP = 5;
 var PAGE_STEP = 10;
 var KEY_DELAY_MS = 400;
 
+// src/editor-parts.ts
+function helperOf(text, name) {
+  const key = `editor.${name}_helper`;
+  const helper = text(key);
+  return helper === key ? void 0 : helper;
+}
+function dropdown(name, values, text) {
+  return {
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
+  };
+}
+function layoutField(layouts, text) {
+  return dropdown("layout", layouts, text);
+}
+var editorHelperStyle = /* @__PURE__ */ (() => i`
+    .editor-helper {
+        margin: 8px 0 24px;
+        padding: 0 16px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--secondary-text-color);
+    }
+`)();
+
 // src/lights.ts
 var domainOf = (entityId) => entityId.split(".")[0];
 function lightsOf(config) {
@@ -820,7 +846,7 @@ var en_default = {
     layout_compact: "Compact",
     layout_line: "Line",
     area: "Area",
-    area_helper: "Gives the card its name and icon.",
+    area_helper: "Gives the card its name and icon",
     fill: "Fill in from the area",
     fill_helper: "Replaces the card's lights and scenes with the chosen area's. Without an area, the card's contents are replaced with the scenes that change the lights of several areas.",
     name: "Name",
@@ -889,7 +915,7 @@ var fi_default = {
     layout_compact: "Tiivis",
     layout_line: "Rivi",
     area: "Alue",
-    area_helper: "Antaa kortille nimen ja kuvakkeen.",
+    area_helper: "Antaa kortille nimen ja kuvakkeen",
     fill: "T\xE4yt\xE4 alueelta",
     fill_helper: "Korvaa kortin valot ja tilanteet valitun alueen valoilla ja tilanteilla. Jos aluetta ei ole valittu, kortin sis\xE4lt\xF6 korvataan tilanteilla, jotka vaikuttavat usean eri alueen valoihin.",
     name: "Nimi",
@@ -1081,17 +1107,7 @@ var RoomLightsCardEditor = class extends i4 {
     const turnOff = this.config.turn_off ?? "all";
     return b2`
             ${this.form(data, [
-      {
-        name: "layout",
-        required: true,
-        selector: {
-          select: {
-            mode: "dropdown",
-            options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) }))
-          }
-        }
-      },
-      { name: "area", selector: { area: {} } },
+      layoutField(LAYOUTS, (key) => this.text(key)),
       {
         type: "grid",
         name: "",
@@ -1099,20 +1115,22 @@ var RoomLightsCardEditor = class extends i4 {
           { name: "name", selector: { text: {} } },
           { name: "icon", selector: { icon: { placeholder: area?.icon ?? void 0 } } }
         ]
-      }
+      },
+      { name: "area", selector: { area: {} } }
     ])}
             <div class="fill">
                 <ha-button appearance="filled" size="small" @click=${this.fill}>${this.text("editor.fill")}</ha-button>
-                <p class="helper">${this.text("editor.fill_helper")}</p>
+                <p class="editor-helper">${this.text("editor.fill_helper")}</p>
             </div>
             ${this.form(data, [this.lightsField()])}
-            <p class="helper">${this.text("editor.lights_helper")}</p>
+            <p class="editor-helper">${this.text("editor.lights_helper")}</p>
             ${this.form(data, [this.scenesField(lights, area?.name)])}
-            <p class="helper">${this.text("editor.scenes_helper")}</p>
+            <p class="editor-helper">${this.text("editor.scenes_helper")}</p>
             ${this.form(data, [
       { name: "adaptive_lighting", selector: { entity: { filter: [{ domain: "switch", integration: "adaptive_lighting" }] } } },
       {
         name: "turn_on",
+        required: true,
         selector: {
           select: {
             mode: "dropdown",
@@ -1128,6 +1146,7 @@ var RoomLightsCardEditor = class extends i4 {
       ...turnOn === "scene" ? [{ name: "turn_on_scene", selector: { entity: { filter: [{ domain: ["scene", "script"] }] } } }] : [],
       {
         name: "turn_off",
+        required: true,
         selector: {
           select: {
             mode: "dropdown",
@@ -1221,30 +1240,26 @@ var RoomLightsCardEditor = class extends i4 {
     };
   }
   static get styles() {
-    return i`
-            ha-form {
-                display: block;
-                margin-bottom: 8px;
-            }
+    return [
+      editorHelperStyle,
+      i`
+                ha-form {
+                    display: block;
+                    margin-bottom: 8px;
+                }
 
-            .fill {
-                margin: 0 0 16px;
-                padding: 0 16px;
-            }
+                .fill {
+                    margin: 0 0 24px;
+                    padding: 0 16px;
+                }
 
-            .fill .helper {
-                margin: 6px 0 0;
-                padding: 0;
-            }
-
-            .helper {
-                margin: 0 0 16px;
-                padding: 0 16px;
-                font-size: 12px;
-                line-height: 1.4;
-                color: var(--secondary-text-color);
-            }
-        `;
+                /* The area's helper sits under its button, inside the button's padding. */
+                .fill .editor-helper {
+                    margin: 6px 0 0;
+                    padding: 0;
+                }
+            `
+    ];
   }
   valueChanged(event) {
     this.changed({ ...this.config, ...event.detail.value });
@@ -1261,9 +1276,7 @@ var RoomLightsCardEditor = class extends i4 {
     return translate(this.language(), key);
   }
   helper(name) {
-    const key = `editor.${name}_helper`;
-    const helper = translate(this.language(), key);
-    return helper === key ? void 0 : helper;
+    return helperOf((key) => this.text(key), name);
   }
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();

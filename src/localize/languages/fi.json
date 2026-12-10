@@ -29,7 +29,7 @@
         "layout_compact": "Tiivis",
         "layout_line": "Rivi",
         "area": "Alue",
-        "area_helper": "Antaa kortille nimen ja kuvakkeen.",
+        "area_helper": "Antaa kortille nimen ja kuvakkeen",
         "fill": "Täytä alueelta",
         "fill_helper": "Korvaa kortin valot ja tilanteet valitun alueen valoilla ja tilanteilla. Jos aluetta ei ole valittu, kortin sisältö korvataan tilanteilla, jotka vaikuttavat usean eri alueen valoihin.",
         "name": "Nimi",
