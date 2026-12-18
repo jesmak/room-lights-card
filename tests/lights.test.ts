@@ -11,15 +11,30 @@ import {
     lightsIn,
     lightName,
     lightsOf,
+    missingOf,
     placeOf,
     roomState,
     sceneAreas,
     withoutArea,
 } from "../src/lights";
+import type { RoomLightsCardConfig } from "../src/types";
 import { makeHass } from "./fixtures";
 
 const OFFICE = ["light.ceiling_office_white", "light.ceiling_office_ring", "light.led_strip_office", "light.desk_lamp"];
 const LIVING = ["light.downlights_living", "light.bar_strip"];
+
+describe("missingOf", () => {
+    const gone = { type: "x", lights: ["light.desk_lamp"], turn_on_scene: "script.gone" };
+
+    it.each([
+        ["counts the scene the room's icon starts", { turn_on: "scene" }, ["script.gone"]],
+        ["leaves it out when the icon turns on lights", { turn_on: "all" }, []],
+        ["leaves it out when the card has no icon", { turn_on: "scene", icon_mode: "custom" }, []],
+        ["counts one named twice only once", { turn_on: "scene", scenes: ["script.gone"] }, ["script.gone"]],
+    ] as Array<[string, Partial<RoomLightsCardConfig>, string[]]>)("%s", (_case, extra, missing) => {
+        expect(missingOf(makeHass(), { ...gone, ...extra })).toEqual(missing);
+    });
+});
 
 describe("placeOf", () => {
     const hass = makeHass();

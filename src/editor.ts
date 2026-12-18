@@ -6,12 +6,12 @@ import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { editorHelperStyle, helperOf, layoutField } from "./editor-parts";
+import { dropdown, editorHelperStyle, helperOf, layoutField } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { areaLights, areaScenes, domainOf, lightName, lightsIn, lightsOf, scenesOf } from "./lights";
 import type { ScriptTargets } from "./lights";
 import { browserLanguage, translate } from "./localize/localize";
-import { LAYOUTS } from "./types";
+import { ICON_MODES, LAYOUTS, hasIcon, iconModeOf } from "./types";
 import type { LightConfig, RoomLightsCardConfig, SceneConfig } from "./types";
 
 interface SchemaEntry {
@@ -90,10 +90,18 @@ export function compact(config: RoomLightsCardConfig): RoomLightsCardConfig {
     if (result.layout === "full") {
         delete result.layout;
     }
+    // The area's own icon needs none set, and one kept in the YAML would turn the mode back. An icon alone says its mode.
+    if (result.icon_mode === "auto") {
+        delete result.icon;
+    }
+    if (result.icon_mode === "auto" || result.icon) {
+        delete result.icon_mode;
+    }
     for (const key of [
         "layout",
         "area",
         "name",
+        "icon_mode",
         "icon",
         "adaptive_lighting",
         "turn_on",
@@ -133,23 +141,22 @@ export class RoomLightsCardEditor extends LitElement {
             turn_on: "all",
             turn_off: "all",
             ...this.config,
+            icon_mode: iconModeOf(this.config),
             lights,
             scenes: scenesOf(this.config).map((scene) => ({ position: "auto", ...scene })),
         };
+        const custom = iconModeOf(this.config) === "custom";
+        // The icon is the room's button, so without one there is nothing to turn the room on and off with.
+        const button = hasIcon(this.config);
         const turnOn = this.config.turn_on ?? "all";
         const turnOff = this.config.turn_off ?? "all";
         // Separate forms, so that each list's helper, which Home Assistant's list of objects doesn't show, sits under it.
         return html`
             ${this.form(data, [
                 layoutField(LAYOUTS, (key) => this.text(key)),
-                {
-                    type: "grid",
-                    name: "",
-                    schema: [
-                        { name: "name", selector: { text: {} } },
-                        { name: "icon", selector: { icon: { placeholder: area?.icon ?? undefined } } },
-                    ],
-                },
+                { name: "name", selector: { text: {} } },
+                dropdown("icon_mode", ICON_MODES, (key) => this.text(key)),
+                ...(custom ? [{ name: "icon", selector: { icon: {} } }] : []),
                 { name: "area", selector: { area: {} } },
             ])}
             <div class="fill">
@@ -162,44 +169,45 @@ export class RoomLightsCardEditor extends LitElement {
             <p class="editor-helper">${this.text("editor.scenes_helper")}</p>
             ${this.form(data, [
                 { name: "adaptive_lighting", selector: { entity: { filter: [{ domain: "switch", integration: "adaptive_lighting" }] } } },
-                {
-                    name: "turn_on",
-                    required: true,
-                    selector: {
-                        select: {
-                            mode: "dropdown",
-                            options: [
-                                { value: "all", label: this.text("editor.turn_on_all") },
-                                { value: "lights", label: this.text("editor.turn_on_lights_option") },
-                                { value: "scene", label: this.text("editor.turn_on_scene_option") },
-                            ],
-                        },
-                    },
-                },
-                ...(turnOn === "lights"
-                    ? [{ name: "turn_on_lights", selector: { entity: { multiple: true, include_entities: ids } } }]
-                    : []),
-                ...(turnOn === "scene"
-                    ? [{ name: "turn_on_scene", selector: { entity: { filter: [{ domain: ["scene", "script"] }] } } }]
-                    : []),
-                {
-                    name: "turn_off",
-                    required: true,
-                    selector: {
-                        select: {
-                            mode: "dropdown",
-                            options: [
-                                { value: "all", label: this.text("editor.turn_off_all") },
-                                { value: "lights", label: this.text("editor.turn_off_lights_option") },
-                            ],
-                        },
-                    },
-                },
-                ...(turnOff === "lights"
-                    ? [{ name: "turn_off_lights", selector: { entity: { multiple: true, include_entities: ids } } }]
-                    : []),
+                ...(button ? this.buttonFields(turnOn, turnOff, ids) : []),
             ])}
         `;
+    }
+
+    /** What the room's button turns on and off. */
+    private buttonFields(turnOn: string, turnOff: string, ids: string[]): unknown[] {
+        return [
+            {
+                name: "turn_on",
+                required: true,
+                selector: {
+                    select: {
+                        mode: "dropdown",
+                        options: [
+                            { value: "all", label: this.text("editor.turn_on_all") },
+                            { value: "lights", label: this.text("editor.turn_on_lights_option") },
+                            { value: "scene", label: this.text("editor.turn_on_scene_option") },
+                        ],
+                    },
+                },
+            },
+            ...(turnOn === "lights" ? [{ name: "turn_on_lights", selector: { entity: { multiple: true, include_entities: ids } } }] : []),
+            ...(turnOn === "scene" ? [{ name: "turn_on_scene", selector: { entity: { filter: [{ domain: ["scene", "script"] }] } } }] : []),
+            {
+                name: "turn_off",
+                required: true,
+                selector: {
+                    select: {
+                        mode: "dropdown",
+                        options: [
+                            { value: "all", label: this.text("editor.turn_off_all") },
+                            { value: "lights", label: this.text("editor.turn_off_lights_option") },
+                        ],
+                    },
+                },
+            },
+            ...(turnOff === "lights" ? [{ name: "turn_off_lights", selector: { entity: { multiple: true, include_entities: ids } } }] : []),
+        ];
     }
 
     private form(data: Record<string, unknown>, schema: unknown[]): TemplateResult {

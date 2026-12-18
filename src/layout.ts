@@ -24,8 +24,8 @@ const COMPACT_PAD_PX = 12;
 const COMPACT_LINE_PX = 24;
 const COMPACT_TOP_PX = 6;
 
-/** The text a card with nothing to show has in place of its lights: 13 px on a 20 px line. */
-export const MESSAGE_PX = 20;
+/** The rows of a card that can't show anything and says so. The text takes several lines in a narrow compact card. */
+export const TROUBLE_ROWS = { full: 2, compact: 3, line: 1 };
 
 /** What a tile's content may need and still share a line, half of a 320 px card's content less the gap. */
 export const HALF_TILE_PX = 144;
@@ -61,24 +61,21 @@ export function tileLines(across: boolean[]): number {
     return lines;
 }
 
-/** One group of the full layout: its lines, or a fixed height such as the message's. */
-export type Group = { lines: number } | { px: number };
-
-function groupPx(group: Group, line: number): number {
-    return "px" in group ? group.px : group.lines * line + (group.lines - 1) * LINE_GAP_PX;
+function linesPx(lines: number, line: number): number {
+    return lines * line + (lines - 1) * LINE_GAP_PX;
 }
 
-/** The full layout's rows: the header, then each group at least 12 px from what is above it. */
-export function fullRows(groups: Group[]): number {
-    const shown = groups.filter((group) => "px" in group || group.lines > 0);
-    const body = shown.reduce((sum, group) => sum + GROUP_GAP_PX + groupPx(group, FULL_LINE_PX), 0);
-    return rowsFor(BORDER_PX + 2 * FULL_PAD_PX + HEADER_PX + body);
+/** The full layout's rows, from how many lines each group has: the header, if any, then the groups at least 12 px apart. */
+export function fullRows(groups: number[], headed = true): number {
+    const parts = [...(headed ? [HEADER_PX] : []), ...groups.filter((lines) => lines > 0).map((lines) => linesPx(lines, FULL_LINE_PX))];
+    const gaps = Math.max(0, parts.length - 1) * GROUP_GAP_PX;
+    return rowsFor(BORDER_PX + 2 * FULL_PAD_PX + parts.reduce((sum, part) => sum + part, 0) + gaps);
 }
 
-/** The compact layout's rows: the header, then its lines, each part a line of its own, or the message. */
-export function compactRows(lines: number, message: boolean): number {
-    const body = message ? COMPACT_TOP_PX + MESSAGE_PX : lines ? COMPACT_TOP_PX + groupPx({ lines }, COMPACT_LINE_PX) : 0;
-    return rowsFor(BORDER_PX + 2 * COMPACT_PAD_PX + HEADER_PX + body);
+/** The compact layout's rows: the header, if any, then its lines, each part a line of its own. */
+export function compactRows(lines: number, headed = true): number {
+    const body = lines ? (headed ? COMPACT_TOP_PX : 0) + linesPx(lines, COMPACT_LINE_PX) : 0;
+    return rowsFor(BORDER_PX + 2 * COMPACT_PAD_PX + (headed ? HEADER_PX : 0) + body);
 }
 
 /**

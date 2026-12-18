@@ -15,22 +15,23 @@ describe("layout", () => {
     });
 
     it.each([
-        ["a light with its scenes on its row", [{ lines: 1 }], 2],
-        ["two lights and a line of scenes", [{ lines: 2 }, { lines: 0 }, { lines: 1 }], 3],
-        ["two lights, four toggles across both and three scenes across both", [{ lines: 2 }, { lines: 4 }, { lines: 3 }], 7],
-        ["three lights, a toggle, two lines of scenes", [{ lines: 3 }, { lines: 1 }, { lines: 2 }], 5],
-        ["nothing but the message", [{ lines: 0 }, { px: 20 }], 2],
-    ])("counts the full layout's rows for %s", (_case, groups, rows) => {
-        expect(fullRows(groups)).toBe(rows);
+        ["a light with its scenes on its row", [1], true, 2],
+        ["two lights and a line of scenes", [2, 0, 1], true, 3],
+        ["two lights, four toggles across both and three scenes across both", [2, 4, 3], true, 7],
+        ["three lights, a toggle, two lines of scenes", [3, 1, 2], true, 5],
+        ["two lights and a line of scenes with no header", [2, 0, 1], false, 3],
+        ["a light with no header", [1], false, 2],
+    ])("counts the full layout's rows for %s", (_case, groups, headed, rows) => {
+        expect(fullRows(groups, headed)).toBe(rows);
     });
 
     it.each([
-        ["a light and its line of scenes, in two rows exactly", 2, false, 2],
-        ["three lines", 3, false, 3],
-        ["four lines", 4, false, 3],
-        ["the message", 0, true, 2],
-    ])("counts the compact layout's rows for %s", (_case, lines, message, rows) => {
-        expect(compactRows(lines, message)).toBe(rows);
+        ["a light and its line of scenes, in two rows exactly", 2, true, 2],
+        ["three lines", 3, true, 3],
+        ["four lines", 4, true, 3],
+        ["three lines with no header, in two rows", 3, false, 2],
+    ])("counts the compact layout's rows for %s", (_case, lines, headed, rows) => {
+        expect(compactRows(lines, headed)).toBe(rows);
     });
 
     it("gives the columns of tiles the width of the widest on them, or half of the widest across both less the gap", () => {

@@ -21,6 +21,19 @@ export interface SceneConfig {
 export const LAYOUTS = ["full", "compact", "line"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 
+export const ICON_MODES = ["auto", "custom"] as const;
+type IconMode = (typeof ICON_MODES)[number];
+
+/** An icon without a mode is the user's own, as before the mode was there. */
+export function iconModeOf(config: Pick<RoomLightsCardConfig, "icon_mode" | "icon">): IconMode {
+    return config.icon_mode ?? (config.icon ? "custom" : "auto");
+}
+
+/** Whether the card has the room's icon, which is also its button. */
+export function hasIcon(config: Pick<RoomLightsCardConfig, "icon_mode" | "icon">): boolean {
+    return iconModeOf(config) === "auto" || !!config.icon;
+}
+
 export const TURN_ONS = ["all", "lights", "scene"] as const;
 type TurnOn = (typeof TURN_ONS)[number];
 
@@ -31,7 +44,10 @@ export interface RoomLightsCardConfig extends LovelaceCardConfig {
     layout?: Layout;
     /** The area the card shows. Without one, the card holds what belongs to no single room. */
     area?: string;
+    /** Replaces the area's name. One of only spaces is no name. */
     name?: string;
+    /** `auto` is the area's own icon, `custom` is `icon`, and none without one. */
+    icon_mode?: IconMode | null;
     icon?: string;
     lights?: Array<string | LightConfig>;
     scenes?: Array<string | SceneConfig>;

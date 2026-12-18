@@ -3,6 +3,7 @@
  * the card, the room's state, and what the editor fills in for an area.
  */
 import type { HassEntity, HomeAssistant } from "./hass";
+import { hasIcon } from "./types";
 import type { LightConfig, RoomLightsCardConfig, SceneConfig } from "./types";
 
 export const domainOf = (entityId: string): string => entityId.split(".")[0];
@@ -14,6 +15,13 @@ export function lightsOf(config: RoomLightsCardConfig): LightConfig[] {
 
 export function scenesOf(config: RoomLightsCardConfig): SceneConfig[] {
     return longForm(config.scenes) as SceneConfig[];
+}
+
+/** What the configuration names that Home Assistant doesn't have: its lights, scenes and scripts, and Adaptive Lighting's switch. */
+export function missingOf(hass: HomeAssistant, config: RoomLightsCardConfig): string[] {
+    const named = [...lightsOf(config), ...scenesOf(config)].map(({ entity }) => entity);
+    const started = config.turn_on === "scene" && hasIcon(config) ? config.turn_on_scene : undefined;
+    return [...new Set([...named, config.adaptive_lighting, started])].filter((id): id is string => !!id && !hass.states[id]);
 }
 
 function longForm(list: unknown): Array<{ entity: string }> {

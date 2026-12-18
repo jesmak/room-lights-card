@@ -575,7 +575,90 @@ describe("room-lights-card", () => {
     it("asks for something to show when it has nothing", async () => {
         const element = await card(makeHass(), {});
         expect(text(root(element).querySelector(".look-title"))).toBe("Lights");
-        expect(text(root(element).querySelector(".message"))).toBe("Choose an area, lights or scenes in the card's settings.");
+        expect(text(root(element).querySelector(".look-message"))).toBe("Add lights or scenes in the card's settings");
+    });
+
+    it.each(["full", "compact", "line"] as const)("leaves what is missing out and counts it, in the %s layout", async (layout) => {
+        const config = {
+            ...OFFICE,
+            layout,
+            lights: [...OFFICE.lights!, "light.gone"],
+            scenes: ["scene.gone", ...OFFICE.scenes!],
+            adaptive_lighting: "switch.gone",
+        };
+        const element = await card(makeHass(), config);
+        const whole = await card(makeHass(), { ...OFFICE, layout });
+        const parts = ".tile, .pill, .scene, .bar, .adaptive, .adaptive-pill";
+        expect(all(element, parts).length).toBe(all(whole, parts).length);
+        const words = root(element).querySelector(layout === "line" ? ".missing-mark [title]" : ".look-message-words")!;
+        expect(words.getAttribute("title") ?? text(words)).toBe("3 entities not found");
+        expect(all(element, ".look-ids div").map(text)).toEqual(["light.gone", "scene.gone", "switch.gone"]);
+        expect(text(root(element).querySelector(layout === "line" ? ".line-status" : ".look-title"))).toBe(
+            layout === "line" ? "3/4 on" : "Office",
+        );
+    });
+
+    it("says what is missing in place of its content when nothing chosen is there, and comes back with it", async () => {
+        const element = await card(makeHass(), { area: "office", lights: ["light.gone"], adaptive_lighting: "switch.adaptive_living" });
+        expect(text(root(element).querySelector(".look-message-words"))).toBe("Entity not found");
+        expect([...root(element).querySelector(".look-header")!.children].map((child) => child.localName)).toEqual(["span", "div"]);
+        expect(element.getGridOptions().rows).toBe(2);
+        const gone = { entity_id: "light.gone", state: "on", attributes: { supported_color_modes: ["onoff"], friendly_name: "Found" } };
+        const hass = makeHass();
+        element.hass = { ...hass, states: { ...hass.states, "light.gone": gone as HassEntity } };
+        await element.updateComplete;
+        expect(root(element).querySelector(".look-message")).toBeNull();
+        expect(all(element, ".tile.light").map(text)).toEqual(["Found"]);
+    });
+
+    it.each([
+        ["full", 2],
+        ["compact", 3],
+        ["line", 1],
+    ] as const)("takes as many rows as its message needs when there is nothing else, in the %s layout", async (layout, rows) => {
+        for (const lights of [[], ["light.gone"]]) {
+            expect((await card(makeHass(), { layout, lights })).getGridOptions().rows).toBe(rows);
+        }
+    });
+
+    it.each([
+        // 2 of border, 32 of padding, the header's 32 and 12 and two rows of 28 px 8 apart are 142, and 12 and a line more 182
+        ["a missing light's line in the full layout", { lights: OFFICE.lights!.slice(0, 2) }, 3, 3],
+        ["a missing light's line in the full layout, past a row", { lights: OFFICE.lights!.slice(0, 3) }, 3, 4],
+        // 2 of border, 24 of padding, the header's 32, 6 and two lines of 24 px 8 apart are 120, and 8 and a line more 152
+        ["a missing light's line in the compact layout", { layout: "compact", lights: OFFICE.lights!.slice(0, 2) }, 2, 3],
+    ] as Array<[string, Partial<RoomLightsCardConfig>, number, number]>)("counts %s", async (_case, config, whole, missing) => {
+        expect((await card(makeHass(), config)).getGridOptions().rows).toBe(whole);
+        const gone = { ...config, lights: [...config.lights!, "light.gone"] };
+        expect((await card(makeHass(), gone)).getGridOptions().rows).toBe(missing);
+    });
+
+    it("has no header, nor its row, in a full card of scenes with no icon or title", async () => {
+        const scenes = ["scene.both_rooms", "script.disco", "scene.everything"];
+        const headed = await card(makeHass(), { scenes });
+        const bare = await card(makeHass(), { scenes, name: " ", icon_mode: "custom" });
+        expect(root(bare).querySelector(".look-header")).toBeNull();
+        expect([headed, bare].map((element) => element.getGridOptions().rows)).toEqual([3, 2]);
+    });
+
+    it.each([
+        ["the area's by default", {}, "mdi:desk"],
+        ["the user's own, with no mode set", { icon: "mdi:lamp" }, "mdi:lamp"],
+        ["the area's in the automatic mode, whatever icon is left in the YAML", { icon_mode: "auto", icon: "mdi:lamp" }, "mdi:desk"],
+        ["none, and no button, in the custom mode without one", { icon_mode: "custom" }, undefined],
+    ])("has as its icon %s", async (_case, extra, icon) => {
+        const element = await card(makeHass(), { ...OFFICE, ...extra } as Partial<RoomLightsCardConfig>);
+        const shown = root(element).querySelector("button.room ha-icon") as (HTMLElement & { icon?: string }) | null;
+        expect(shown?.icon).toBe(icon);
+        expect(root(element).querySelector(".look-disc") === null).toBe(icon === undefined);
+    });
+
+    it("hides a title of only spaces, and the compact layout's header when it has no icon either", async () => {
+        const titled = await card(makeHass(), { ...OFFICE, name: " " });
+        expect(root(titled).querySelector(".look-title")).toBeNull();
+        expect(root(titled).querySelector(".status")).not.toBeNull();
+        const bare = await card(makeHass(), { ...OFFICE, name: " ", icon_mode: "custom", layout: "compact" });
+        expect(root(bare).querySelector(".look-header")).toBeNull();
     });
 
     it.each([{ lights: "light.a" }, { scenes: { entity: "scene.a" } }])("refuses lights or scenes that aren't lists: %o", (config) => {
@@ -584,6 +667,7 @@ describe("room-lights-card", () => {
     });
 
     it.each([
+        ["an unknown icon mode", { icon_mode: "area" }, "common.invalid_icon_mode", /^Invalid icon_mode\./],
         ["an unknown layout", { layout: "tiny" }, "common.invalid_layout", /^Invalid layout\./],
         [
             "an unknown way of turning the room on",
@@ -634,7 +718,7 @@ describe("room-lights-card", () => {
             // 2 of border, 32 of padding, the header's 32, then 12 and three rows of 28 px 8 apart, 12 and a tile, 12 and two lines of tiles
             ["full", {}, 5, { columns: 12, min_columns: 12, max_columns: 12 }],
             // 2 of border, 24 of padding, the header's 32, 6, then three bars, the tiles' line and the scenes', 24 px 8 apart
-            ["compact", { layout: "compact" }, 4, { columns: 6, min_columns: 6 }],
+            ["compact", { layout: "compact" }, 4, { columns: 6, min_columns: 6, max_columns: 12 }],
         ])("counts the %s layout's rows from its config, and sets its height by them", async (_case, extra, rows, columns) => {
             const element = await card(makeHass(), { ...OFFICE, ...extra } as Partial<RoomLightsCardConfig>);
             expect(element.getGridOptions()).toEqual({ ...columns, rows, min_rows: rows, max_rows: rows });
@@ -1023,6 +1107,13 @@ describe("editor", () => {
             before,
             { ...before, layout: "compact", turn_off: "lights", turn_off_lights: ["light.a"] },
         ]);
+    });
+
+    it("keeps an icon only in the custom mode, and the mode only when the icon doesn't say it", () => {
+        const base = { type: "custom:room-lights-card" };
+        expect(compact({ ...base, icon_mode: "auto", icon: "mdi:lamp" })).toEqual(base);
+        expect(compact({ ...base, icon_mode: "custom", icon: "mdi:lamp" })).toEqual({ ...base, icon: "mdi:lamp" });
+        expect(compact({ ...base, icon_mode: "custom", icon: "" })).toEqual({ ...base, icon_mode: "custom" });
     });
 
     it("writes the configuration as short as it reads the same", () => {

@@ -11,7 +11,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { CARD_VERSION, DEFAULT_ICON, KEY_DELAY_MS, KEY_STEP, PAGE_STEP } from "./const";
 import "./editor";
 import type { HassEntity, HomeAssistant } from "./hass";
-import { HALF_TILE_PX, MESSAGE_PX, columnWidth, compactRows, fullRows, heightOf, tileLines } from "./layout";
+import { HALF_TILE_PX, TROUBLE_ROWS, columnWidth, compactRows, fullRows, heightOf, tileLines } from "./layout";
 import {
     areaLights,
     areaScenes,
@@ -25,13 +25,14 @@ import {
     lightColor,
     lightName,
     lightsOf,
+    missingOf,
     placeOf,
     roomState,
     scenesOf,
 } from "./lights";
-import { lookHeader } from "./look";
+import { idsInfo, lookHeader, lookMessage, problem } from "./look";
 import { browserLanguage, translate } from "./localize/localize";
-import { LAYOUTS, TURN_OFFS, TURN_ONS, removedOptions } from "./types";
+import { ICON_MODES, LAYOUTS, TURN_OFFS, TURN_ONS, hasIcon, iconModeOf, removedOptions } from "./types";
 import type { Layout, LightConfig, RoomLightsCardConfig, SceneConfig } from "./types";
 
 console.info(
@@ -78,6 +79,10 @@ interface Room {
     /** The scenes of the whole room, each a tile of its own. */
     roomScenes: SceneConfig[];
     scenes: SceneConfig[];
+    /** Adaptive Lighting's switch, when the card has one that is there. */
+    adaptive?: string;
+    /** What the configuration names that Home Assistant doesn't have, left out of the rest. */
+    missing: string[];
 }
 
 /** Under this card width the full layout's padding is 12 px, as on every card. */
@@ -87,6 +92,11 @@ const LINE_BUTTON_PX = 36;
 
 /** Room for a measure read in fractions of a pixel, smaller than the 1/64 px a browser lays out in. */
 const SLACK_PX = 0.01;
+
+const MISSING_ICON = "mdi:help-circle-outline";
+
+/** The percent formatters made so far, by language, as making one takes far longer than using it. */
+const percents = new Map<string, Intl.NumberFormat>();
 
 function px(value: string | undefined): number {
     return Number.parseFloat(value ?? "") || 0;
@@ -170,6 +180,9 @@ export class RoomLightsCard extends LitElement {
         if (config.layout != null && !LAYOUTS.includes(config.layout)) {
             throw new Error(translate(language, "common.invalid_layout"));
         }
+        if (config.icon_mode != null && !ICON_MODES.includes(config.icon_mode)) {
+            throw new Error(translate(language, "common.invalid_icon_mode"));
+        }
         if (config.turn_on != null && !TURN_ONS.includes(config.turn_on)) {
             throw new Error(translate(language, "common.invalid_turn_on"));
         }
@@ -188,7 +201,7 @@ export class RoomLightsCard extends LitElement {
         const rows = this.rows();
         if (this.kind() === "line") return { columns: 12, min_columns: 12, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 };
         return this.kind() === "compact"
-            ? { columns: 6, min_columns: 6, rows, min_rows: rows, max_rows: rows }
+            ? { columns: 6, min_columns: 6, max_columns: 12, rows, min_rows: rows, max_rows: rows }
             : { columns: 12, min_columns: 12, max_columns: 12, rows, min_rows: rows, max_rows: rows };
     }
 
@@ -200,18 +213,35 @@ export class RoomLightsCard extends LitElement {
     private rows(): number {
         if (!this.config || this.kind() === "line") return 1;
         const room = this.room();
-        const empty = !room.ids.length && !room.scenes.length;
+        if (this.isEmpty(room)) return TROUBLE_ROWS[this.kind()];
+        const headed = this.headed(room);
         if (this.kind() === "compact") {
-            const parts = [!!this.config.adaptive_lighting, room.toggles.length > 0, room.scenes.length > 0].filter(Boolean).length;
-            return compactRows(room.bars.length + parts, empty);
+            const parts = [room.missing.length > 0, !!room.adaptive, room.toggles.length > 0, room.scenes.length > 0].filter(
+                Boolean,
+            ).length;
+            return compactRows(room.bars.length + parts, headed);
         }
         const across = (entity: string): boolean => this.across.has(entity);
-        return fullRows([
-            { lines: room.bars.length },
-            { lines: tileLines(room.toggles.map((light) => across(light.entity))) },
-            { lines: tileLines(room.roomScenes.map((scene) => across(scene.entity))) },
-            ...(empty ? [{ px: MESSAGE_PX }] : []),
-        ]);
+        return fullRows(
+            [
+                room.missing.length ? 1 : 0,
+                room.bars.length,
+                tileLines(room.toggles.map((light) => across(light.entity))),
+                tileLines(room.roomScenes.map((scene) => across(scene.entity))),
+            ],
+            headed,
+        );
+    }
+
+    /** Whether there is nothing to show: no light or scene is chosen, or none of them is there. */
+    private isEmpty(room: Room): boolean {
+        return !room.ids.length && !room.scenes.length;
+    }
+
+    /** Whether the card has a header. In the compact layout that is the icon and the name alone. */
+    private headed(room: Room): boolean {
+        const own = hasIcon(this.config!) || this.cardName() !== "";
+        return own || (this.kind() === "full" && !this.isEmpty(room) && (room.ids.length > 0 || !!room.adaptive));
     }
 
     /**
@@ -221,7 +251,9 @@ export class RoomLightsCard extends LitElement {
     private room(): Room {
         const config = this.config!;
         const hass = this.hass;
-        const lights = lightsOf(config);
+        const missing = hass ? missingOf(hass, config) : [];
+        const there = ({ entity }: { entity: string }): boolean => !missing.includes(entity);
+        const lights = lightsOf(config).filter(there);
         const ids = lights.map((light) => light.entity);
         const area = hass && config.area ? hass.areas?.[config.area] : undefined;
         const names = new Map(
@@ -229,14 +261,15 @@ export class RoomLightsCard extends LitElement {
         );
         const bars = lights.filter((light) => isDimmable(hass?.states[light.entity]));
         const toggles = lights.filter((light) => !bars.includes(light));
-        const scenes = scenesOf(config);
+        const scenes = scenesOf(config).filter(there);
+        const adaptive = config.adaptive_lighting && there({ entity: config.adaptive_lighting }) ? config.adaptive_lighting : undefined;
         const placed = new Map<string, SceneConfig[]>(ids.map((id) => [id, []]));
         const roomScenes: SceneConfig[] = [];
         for (const scene of scenes) {
             const place = hass ? placeOf(hass, scene, ids) : "room";
             (placed.get(place) ?? roomScenes).push(scene);
         }
-        return { ids, names, bars, toggles, placed, roomScenes, scenes };
+        return { ids, names, bars, toggles, placed, roomScenes, scenes, adaptive, missing };
     }
 
     /** A theme's font can arrive after the first render, and the tiles' widths are measured again once it has. */
@@ -412,35 +445,69 @@ export class RoomLightsCard extends LitElement {
         }
         const room = this.room();
         const compact = this.kind() === "compact";
-        const empty = !room.ids.length && !room.scenes.length;
+        const empty = this.isEmpty(room);
         if (this.kind() === "line") {
             return html`<ha-card class="line-layout drop-${this.lineDrop}" style="height: ${heightOf(1)}px"
-                >${this.lineRow(room, empty)}</ha-card
+                >${empty ? html`${this.ownHeader(room)}${this.trouble(room, true)}` : this.lineRow(room)}</ha-card
             >`;
         }
         const classes = [compact ? "compact" : "full", !compact && this.narrow ? "narrow" : ""].join(" ");
         return html`
             <ha-card class=${classes} style="height: ${heightOf(this.rows())}px">
-                ${this.header(room, compact)}
-                <div class="body">
-                    ${compact ? this.compactBody(room) : this.fullBody(room)}
-                    ${empty ? html`<div class="message">${this.text("common.empty")}</div>` : nothing}
-                </div>
+                ${this.headed(room) ? this.header(room, compact, empty) : nothing}
+                ${
+                    empty
+                        ? this.trouble(room, false)
+                        : html`<div class="body">${this.missingLine(room)} ${compact ? this.compactBody(room) : this.fullBody(room)}</div>`
+                }
             </ha-card>
         `;
     }
 
-    private cardName(): string {
-        const config = this.config!;
-        const area = config.area ? this.hass?.areas?.[config.area] : undefined;
-        return config.name || area?.name || this.text("common.lights");
+    /** What a card with nothing to show says: that nothing is chosen yet, or that nothing chosen is there. */
+    private trouble(room: Room, beside: boolean): TemplateResult {
+        return room.missing.length
+            ? problem("missing", this.missingText(room), { ids: room.missing, beside })
+            : problem("setup", this.text("common.choose"), { beside });
     }
 
-    /** The room's icon, which turns its lights on and off, in the colour of the first light that is on. */
-    private disc(room: Room): TemplateResult {
+    private missingText(room: Room): string {
+        const count = room.missing.length;
+        return this.text(count === 1 ? "common.missing_one" : "common.missing_other", { count: String(count) });
+    }
+
+    /** What is missing while the rest of the card is there, with the IDs behind the info button. */
+    private missingLine(room: Room): TemplateResult | typeof nothing {
+        if (!room.missing.length) return nothing;
+        return html`<div class="look-message missing">
+            <ha-icon icon=${MISSING_ICON}></ha-icon>
+            <div class="look-message-text"><span class="look-message-words">${this.missingText(room)}</span> ${idsInfo(room.missing)}</div>
+        </div>`;
+    }
+
+    /** The same in the line layout, which has no room for the words: they are the icon's tooltip. */
+    private missingMark(room: Room): TemplateResult | typeof nothing {
+        if (!room.missing.length) return nothing;
+        const words = this.missingText(room);
+        return html`<div class="missing-mark">
+            <span role="img" title=${words} aria-label=${words}><ha-icon icon=${MISSING_ICON}></ha-icon></span>${idsInfo(room.missing)}
+        </div>`;
+    }
+
+    /** The name set, or the area's. One of only spaces, or an empty one in YAML, is none. */
+    private cardName(): string {
         const config = this.config!;
+        if (config.name != null) return String(config.name).trim();
         const area = config.area ? this.hass?.areas?.[config.area] : undefined;
-        const icon = config.icon || area?.icon || DEFAULT_ICON;
+        return area?.name || this.text("common.lights");
+    }
+
+    /** The room's icon, which turns its lights on and off, in the colour of the first light that is on. Without one, nothing. */
+    private disc(room: Room): TemplateResult | typeof nothing {
+        const config = this.config!;
+        if (!hasIcon(config)) return nothing;
+        const area = config.area ? this.hass?.areas?.[config.area] : undefined;
+        const icon = iconModeOf(config) === "custom" ? config.icon : area?.icon || DEFAULT_ICON;
         const state = roomState(this.hass!, room.ids);
         const on = state.on > 0;
         const label = this.text(on ? "common.turn_off" : "common.turn_on");
@@ -466,20 +533,20 @@ export class RoomLightsCard extends LitElement {
      * card's name in the bar. Several lights are the title with the status under it. Then every scene at the right, on a
      * strip that scrolls sideways when they don't all fit, and Adaptive Lighting at the end.
      */
-    private lineRow(room: Room, empty: boolean): TemplateResult {
-        const config = this.config!;
+    private lineRow(room: Room): TemplateResult {
         const name = this.cardName();
         const solo = room.ids.length === 1 && room.bars.length === 1 ? room.bars[0] : undefined;
         const scenes = room.scenes.length ? this.line(room.scenes.map((scene) => this.sceneButton(scene))) : nothing;
-        const adaptive = config.adaptive_lighting ? this.adaptiveButton(false) : nothing;
+        const adaptive = room.adaptive ? this.adaptiveButton(room.adaptive, false) : nothing;
+        const missing = this.missingMark(room);
         if (solo) {
-            return html`${this.disc(room)}${this.powerButton(solo, room)}${this.cogButton(solo, room)}${this.bar(solo, name, room)}${scenes}${adaptive}`;
+            return html`${this.disc(room)}${this.powerButton(solo, room)}${this.cogButton(solo, room)}${this.bar(solo, name, room)}${missing}${scenes}${adaptive}`;
         }
         const state = roomState(this.hass!, room.ids);
         return html`
             ${this.disc(room)}
             <div class="line-title">
-                <div class="look-title" title=${name}>${name}</div>
+                ${this.titleText()}
                 ${
                     room.ids.length
                         ? html`<div class="line-status ${this.allUnavailable(room.ids) ? "warning" : ""}">
@@ -488,23 +555,30 @@ export class RoomLightsCard extends LitElement {
                         : nothing
                 }
             </div>
-            ${empty ? html`<div class="message">${this.text("common.empty")}</div>` : nothing}
-            <span class="line-end"></span>${empty ? nothing : scenes}${adaptive}
+            ${missing}<span class="line-end"></span>${scenes}${adaptive}
         `;
     }
 
-    /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
-    private header(room: Room, compact: boolean): TemplateResult {
-        const config = this.config!;
+    private titleText(): TemplateResult | typeof nothing {
         const name = this.cardName();
+        return name ? html`<div class="look-title" title=${name}>${name}</div>` : nothing;
+    }
+
+    /** The icon and the name alone, all that stays of a header when there is nothing to show. */
+    private ownHeader(room: Room): TemplateResult {
+        return html`${this.disc(room)}${this.titleText()}`;
+    }
+
+    /** The room's icon, which turns its lights on and off, its name, and in the full layout its status and Adaptive Lighting. */
+    private header(room: Room, compact: boolean, empty: boolean): TemplateResult {
+        if (empty) return html`<div class="look-header">${this.ownHeader(room)}</div>`;
         const state = roomState(this.hass!, room.ids);
         const on = state.on > 0;
         const lit = this.litStyle(state);
         return html`
             <div class="look-header">
-                ${this.disc(room)}
-                <div class="look-title" title=${name}>${name}</div>
-                ${!compact && config.adaptive_lighting ? this.adaptiveButton(false) : nothing}
+                ${this.ownHeader(room)}${this.cardName() ? nothing : html`<span class="line-end"></span>`}
+                ${!compact && room.adaptive ? this.adaptiveButton(room.adaptive, false) : nothing}
                 ${
                     !compact && room.ids.length
                         ? html`<span class="status ${on ? "on" : ""} ${this.allUnavailable(room.ids) ? "warning" : ""}" style=${lit}
@@ -532,8 +606,7 @@ export class RoomLightsCard extends LitElement {
     }
 
     /** Adaptive Lighting's switch: an icon button in the full layout's header, a pill with its name in the compact layout. */
-    private adaptiveButton(named: boolean): TemplateResult {
-        const id = this.config!.adaptive_lighting!;
+    private adaptiveButton(id: string, named: boolean): TemplateResult {
         const entity = this.hass?.states[id];
         const label = this.text("common.adaptive_lighting");
         const icon = html`<ha-icon icon="mdi:theme-light-dark"></ha-icon>`;
@@ -585,7 +658,7 @@ export class RoomLightsCard extends LitElement {
     private compactBody(room: Room): TemplateResult {
         const single = room.ids.length === 1;
         return html`
-            ${this.config!.adaptive_lighting ? this.adaptiveButton(true) : nothing}
+            ${room.adaptive ? this.adaptiveButton(room.adaptive, true) : nothing}
             ${
                 room.bars.length
                     ? html`<div class="bars">
@@ -803,9 +876,7 @@ export class RoomLightsCard extends LitElement {
         const entity = this.hass?.states[scene.entity];
         return scene.icon
             ? html`<ha-icon .icon=${scene.icon}></ha-icon>`
-            : entity
-              ? html`<ha-state-icon .hass=${this.hass} .stateObj=${entity}></ha-state-icon>`
-              : html`<ha-icon icon="mdi:palette"></ha-icon>`;
+            : html`<ha-state-icon .hass=${this.hass} .stateObj=${entity}></ha-state-icon>`;
     }
 
     /** A scene as an icon, on a light's row or in its tile. */
@@ -993,7 +1064,10 @@ export class RoomLightsCard extends LitElement {
     }
 
     private percent(pct: number): string {
-        return new Intl.NumberFormat(this.language(), { style: "percent" }).format(pct / 100);
+        const language = this.language();
+        const format = percents.get(language) ?? new Intl.NumberFormat(language, { style: "percent" });
+        percents.set(language, format);
+        return format.format(pct / 100);
     }
 
     /** A text in the viewer's language, with `{name}` in it replaced, so a translation can put the value where it reads right. */
@@ -1008,6 +1082,7 @@ export class RoomLightsCard extends LitElement {
     static get styles(): CSSResultGroup {
         return [
             lookHeader,
+            lookMessage,
             css`
                 /*
                  * A column of the card's rows' height: the header at the top, and under it the groups of parts (the rows of
@@ -1063,8 +1138,8 @@ export class RoomLightsCard extends LitElement {
                     margin-top: 12px;
                 }
 
-                .body:empty {
-                    display: none;
+                .body:first-child {
+                    margin-top: 0;
                 }
 
                 /* No line box of their own, which would drop their glyphs toward its baseline, below the middle. */
@@ -1137,8 +1212,9 @@ export class RoomLightsCard extends LitElement {
                     display: none;
                 }
 
+                /* Wide enough to drag and to read the start of a name. The scenes beside it give way first, as they can scroll. */
                 .line-layout > .bar {
-                    flex: 1 1 0;
+                    flex: 1 1 96px;
                 }
 
                 /* The title keeps its whole width up to 60 % of the card, and the scenes scroll in what is left. */
@@ -1169,7 +1245,7 @@ export class RoomLightsCard extends LitElement {
                 }
 
                 .line-layout .line {
-                    flex: 0 1 auto;
+                    flex: 0 1000 auto;
                     min-width: 0;
                     gap: 0;
                     margin-inline: 0;
@@ -1189,11 +1265,12 @@ export class RoomLightsCard extends LitElement {
                     margin-inline-start: auto;
                 }
 
-                .line-layout .message {
-                    min-width: 0;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
+                .missing-mark {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 20px;
                 }
 
                 /* A row: the power button and the cog, always on their discs as the row's own buttons, the bar, the scenes. */
@@ -1461,10 +1538,27 @@ export class RoomLightsCard extends LitElement {
                     overflow: visible;
                 }
 
-                .message {
-                    font-size: 13px;
-                    line-height: 20px;
-                    color: var(--secondary-text-color);
+                /* What is missing takes a line of the card's own height, as the rows are counted in those. */
+                .missing {
+                    height: 28px;
+                }
+
+                .compact .missing {
+                    height: 24px;
+                }
+
+                /* The words may be cut in a narrow compact card, but never take a second line. */
+                .missing .look-message-text {
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                }
+
+                .missing .look-message-words {
+                    min-width: 0;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
                 }
 
                 /* The compact layout: 16 px title, 24 px lines 8 px apart, the first 6 px under the header. */
@@ -1476,6 +1570,9 @@ export class RoomLightsCard extends LitElement {
                 /* The bars are one group, and the rows' leftover room goes around the groups, as in the full layout. */
                 .compact .body {
                     gap: 8px;
+                }
+
+                .compact .look-header + .body {
                     margin-top: 6px;
                 }
 
