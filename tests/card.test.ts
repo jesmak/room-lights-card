@@ -441,6 +441,36 @@ describe("room-lights-card", () => {
         });
     });
 
+    it("measures the tiles again once the theme's font has arrived, though their content is the same", async () => {
+        let arrived!: () => void;
+        const ready = new Promise<void>((resolve) => (arrived = resolve));
+        Object.defineProperty(document, "fonts", { configurable: true, value: { ready } });
+        const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(600);
+        const style = vi.spyOn(window, "getComputedStyle");
+        try {
+            const element = await card(makeHass(), OFFICE);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            const tiles = () => style.mock.calls.filter(([node]) => (node as Element).classList?.contains("tile")).length;
+            const before = tiles();
+            expect(before).toBeGreaterThan(0);
+
+            element.requestUpdate();
+            await element.updateComplete;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(tiles()).toBe(before);
+
+            arrived();
+            await ready;
+            await element.updateComplete;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(tiles()).toBeGreaterThan(before);
+        } finally {
+            width.mockRestore();
+            style.mockRestore();
+            delete (document as { fonts?: unknown }).fonts;
+        }
+    });
+
     it("toggles an on/off light from its tile, a dimmable one from its power button, and starts a scene from its own", async () => {
         const hass = makeHass();
         const element = await card(hass, OFFICE);

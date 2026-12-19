@@ -277,7 +277,10 @@ export class RoomLightsCard extends LitElement {
     /** A theme's font can arrive after the first render, and the tiles' widths are measured again once it has. */
     public connectedCallback(): void {
         super.connectedCallback();
-        void document.fonts?.ready.then(() => this.requestUpdate());
+        void document.fonts?.ready.then(() => {
+            this.tilesMeasured = "";
+            this.requestUpdate();
+        });
         // A card that comes back to the page, such as when its view is opened again, isn't rendered.
         if (this.hasUpdated) this.follow();
     }

@@ -1860,7 +1860,10 @@ var RoomLightsCard = class extends i4 {
   /** A theme's font can arrive after the first render, and the tiles' widths are measured again once it has. */
   connectedCallback() {
     super.connectedCallback();
-    void document.fonts?.ready.then(() => this.requestUpdate());
+    void document.fonts?.ready.then(() => {
+      this.tilesMeasured = "";
+      this.requestUpdate();
+    });
     if (this.hasUpdated) this.follow();
   }
   /**
