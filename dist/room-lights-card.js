@@ -1688,6 +1688,8 @@ var RoomLightsCard = class extends i4 {
     this.narrow = false;
     this.across = /* @__PURE__ */ new Set();
     this.column = 0;
+    /** What the tiles were last measured with: each one's name and scenes, and the card's padding. */
+    this.tilesMeasured = "";
     this.shortMarks = /* @__PURE__ */ new Set();
     this.lineDrop = 0;
     this.lineDragged = false;
@@ -1979,6 +1981,12 @@ var RoomLightsCard = class extends i4 {
    */
   measureTiles(card) {
     const tiles = [...card.querySelectorAll(".tile")];
+    const content = JSON.stringify([
+      this.narrow,
+      tiles.map((tile) => [tile.dataset.key, tile.querySelector(".tile-name")?.textContent, tile.querySelectorAll(".scene").length])
+    ]);
+    if (content === this.tilesMeasured) return;
+    this.tilesMeasured = content;
     tiles.forEach((tile) => tile.classList.add("measuring"));
     const needs = tiles.map((tile) => ({ key: tile.dataset.key ?? "", need: px(getComputedStyle(tile).width) }));
     tiles.forEach((tile) => tile.classList.remove("measuring"));

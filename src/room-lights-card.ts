@@ -136,6 +136,8 @@ export class RoomLightsCard extends LitElement {
     @state() private across = new Set<string>();
     /** The width each of the two columns of tiles needs, as last measured. */
     @state() private column = 0;
+    /** What the tiles were last measured with: each one's name and scenes, and the card's padding. */
+    private tilesMeasured = "";
     /** The unavailable lights whose bars have room only for the mark's icon beside their names, as last measured. */
     @state() private shortMarks = new Set<string>();
     /** How many of a single light's buttons the line layout leaves out for its name: none, the power button, or both. */
@@ -417,6 +419,13 @@ export class RoomLightsCard extends LitElement {
      */
     private measureTiles(card: HTMLElement): void {
         const tiles = [...card.querySelectorAll<HTMLElement>(".tile")];
+        // A tile's own width follows only from its content, so a state change that leaves the content as it was needs no new measure.
+        const content = JSON.stringify([
+            this.narrow,
+            tiles.map((tile) => [tile.dataset.key, tile.querySelector(".tile-name")?.textContent, tile.querySelectorAll(".scene").length]),
+        ]);
+        if (content === this.tilesMeasured) return;
+        this.tilesMeasured = content;
         tiles.forEach((tile) => tile.classList.add("measuring"));
         const needs = tiles.map((tile) => ({ key: tile.dataset.key ?? "", need: px(getComputedStyle(tile).width) }));
         tiles.forEach((tile) => tile.classList.remove("measuring"));
