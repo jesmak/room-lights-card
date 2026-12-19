@@ -2547,11 +2547,10 @@ var RoomLightsCard = class extends i4 {
                     flex-direction: column;
                     justify-content: space-evenly;
                     gap: 12px;
-                    margin-top: 12px;
                 }
 
-                .body:first-child {
-                    margin-top: 0;
+                .look-header ~ .body {
+                    margin-top: 12px;
                 }
 
                 /* No line box of their own, which would drop their glyphs toward its baseline, below the middle. */
