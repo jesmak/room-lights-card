@@ -2564,10 +2564,15 @@ var RoomLightsCard = class extends i4 {
                     margin-top: 12px;
                 }
 
-                /* No line box of their own, which would drop their glyphs toward its baseline, below the middle. */
+                /*
+                 * No line box of their own, which would drop their glyphs toward its baseline, below the middle. An icon
+                 * that Home Assistant is still looking up is empty, so its width is set for the measures to count it.
+                 */
                 ha-icon,
                 ha-state-icon {
                     display: flex;
+                    flex: none;
+                    width: var(--mdc-icon-size, 24px);
                     line-height: 0;
                     pointer-events: none;
                 }
