@@ -33,8 +33,8 @@ function measure(bar: Element): void {
     bar.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 32, right: 200, bottom: 32, x: 0, y: 0, toJSON: () => ({}) });
 }
 
-function pointer(bar: Element, type: string, clientX: number): void {
-    bar.dispatchEvent(new PointerEvent(type, { clientX, button: 0, pointerId: 1, bubbles: true }));
+function pointer(bar: Element, type: string, clientX: number, pointerType = "mouse"): void {
+    bar.dispatchEvent(new PointerEvent(type, { clientX, button: 0, pointerId: 1, pointerType, bubbles: true }));
 }
 
 describe("room-lights-card", () => {
@@ -183,6 +183,34 @@ describe("room-lights-card", () => {
         pointer(bar, "pointercancel", 100);
         pointer(bar, "pointerup", 100);
         expect(hass.callService).not.toHaveBeenCalled();
+    });
+
+    it("shows a touch only once it moves sideways, as it may be a scroll", async () => {
+        const element = await card(makeHass(), OFFICE);
+        const bar = all(element, ".bar")[2];
+        const shown = async (): Promise<unknown[]> => {
+            await element.updateComplete;
+            return [text(bar.querySelector(".value")), bar.classList.contains("dragging")];
+        };
+        measure(bar);
+        pointer(bar, "pointerdown", 160, "touch");
+        expect(await shown()).toEqual(["40%", false]);
+        pointer(bar, "pointermove", 163, "touch");
+        expect(await shown()).toEqual(["40%", false]);
+        pointer(bar, "pointermove", 180, "touch");
+        expect(await shown()).toEqual(["90%", true]);
+        pointer(bar, "pointercancel", 180, "touch");
+        expect(await shown()).toEqual(["40%", false]);
+    });
+
+    it("sets the brightness where a bar is tapped by touch", async () => {
+        const hass = makeHass();
+        const element = await card(hass, OFFICE);
+        const bar = all(element, ".bar")[2];
+        measure(bar);
+        pointer(bar, "pointerdown", 160, "touch");
+        pointer(bar, "pointerup", 160, "touch");
+        expect(hass.callService).toHaveBeenCalledWith("light", "turn_on", { entity_id: "light.led_strip_office", brightness_pct: 80 });
     });
 
     it("goes back to the light's own brightness when a change is refused", async () => {

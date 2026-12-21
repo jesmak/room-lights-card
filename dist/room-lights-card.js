@@ -1676,6 +1676,7 @@ function textWidth(element) {
   range.selectNodeContents(element);
   return range.getBoundingClientRect().width;
 }
+var TOUCH_SLACK_PX = 6;
 function pctAt(event, bar) {
   const box = bar.getBoundingClientRect();
   const share = box.width > 0 ? (event.clientX - box.left) / box.width : 0;
@@ -1730,9 +1731,11 @@ var RoomLightsCard = class extends i4 {
       if (line.scrollLeft !== before) event.preventDefault();
     };
     this.dragMove = (event) => {
-      if (this.drag) {
-        this.drag = { ...this.drag, pct: pctAt(event, event.currentTarget) };
+      const drag = this.drag;
+      if (!drag || !drag.moving && Math.abs(event.clientX - drag.x) < TOUCH_SLACK_PX) {
+        return;
       }
+      this.drag = { ...drag, moving: true, pct: pctAt(event, event.currentTarget) };
     };
     /** The change is sent when the bar is let go, not while it moves, so a light gets one command per drag. */
     this.dragEnd = (event) => {
@@ -2261,11 +2264,12 @@ var RoomLightsCard = class extends i4 {
     const entity = this.hass?.states[light.entity];
     const unavailable = isUnavailable(entity);
     const actual = brightnessPct(entity) ?? (isOn(entity) ? 100 : 0);
-    const shown = unavailable ? 0 : this.drag?.entity === light.entity ? this.drag.pct : this.pending.get(light.entity)?.pct ?? actual;
+    const dragged = this.drag?.moving && this.drag.entity === light.entity ? this.drag : void 0;
+    const shown = unavailable ? 0 : dragged?.pct ?? this.pending.get(light.entity)?.pct ?? actual;
     const value = !unavailable && shown > 0 ? this.percent(shown) : "";
     const label = room.names.get(light.entity);
     return b2`<div
-            class="bar ${unavailable ? "unavailable" : ""} ${this.drag?.entity === light.entity ? "dragging" : ""}"
+            class="bar ${unavailable ? "unavailable" : ""} ${dragged ? "dragging" : ""}"
             style="--light-color: ${this.colorOf(entity)}"
             role="slider"
             data-key=${light.entity}
@@ -2405,7 +2409,7 @@ var RoomLightsCard = class extends i4 {
     }
     const bar = event.currentTarget;
     bar.setPointerCapture?.(event.pointerId);
-    this.drag = { entity, pct: pctAt(event, bar) };
+    this.drag = { entity, pct: pctAt(event, bar), x: event.clientX, moving: event.pointerType !== "touch" };
   }
   key(event, entity, current) {
     const steps = {

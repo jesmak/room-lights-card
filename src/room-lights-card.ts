@@ -116,6 +116,9 @@ function textWidth(element: HTMLElement): number {
     return range.getBoundingClientRect().width;
 }
 
+/** How far a touch goes sideways on a bar before it is a drag. */
+const TOUCH_SLACK_PX = 6;
+
 /** Where on a bar the pointer is, 0 to 100. Past either end counts as the end. */
 function pctAt(event: PointerEvent, bar: HTMLElement): number {
     const box = bar.getBoundingClientRect();
@@ -127,7 +130,8 @@ function pctAt(event: PointerEvent, bar: HTMLElement): number {
 export class RoomLightsCard extends LitElement {
     @property({ attribute: false }) public hass?: HomeAssistant;
     @state() private config?: RoomLightsCardConfig;
-    @state() private drag?: { entity: string; pct: number };
+    /** A press on a bar. A touch may still turn out to be a scroll, so the bar follows it only once it moves sideways. */
+    @state() private drag?: { entity: string; pct: number; x: number; moving: boolean };
     @state() private pending = new Map<string, Pending>();
     @state() private flashed?: string;
     /** Whether the full layout's card is narrower than 400 px, as last measured. */
@@ -788,16 +792,13 @@ export class RoomLightsCard extends LitElement {
         const entity = this.hass?.states[light.entity];
         const unavailable = isUnavailable(entity);
         const actual = brightnessPct(entity) ?? (isOn(entity) ? 100 : 0);
+        const dragged = this.drag?.moving && this.drag.entity === light.entity ? this.drag : undefined;
         // An unavailable light shows nothing set, whatever was waiting for it.
-        const shown = unavailable
-            ? 0
-            : this.drag?.entity === light.entity
-              ? this.drag.pct
-              : (this.pending.get(light.entity)?.pct ?? actual);
+        const shown = unavailable ? 0 : (dragged?.pct ?? this.pending.get(light.entity)?.pct ?? actual);
         const value = !unavailable && shown > 0 ? this.percent(shown) : "";
         const label = room.names.get(light.entity)!;
         return html`<div
-            class="bar ${unavailable ? "unavailable" : ""} ${this.drag?.entity === light.entity ? "dragging" : ""}"
+            class="bar ${unavailable ? "unavailable" : ""} ${dragged ? "dragging" : ""}"
             style="--light-color: ${this.colorOf(entity)}"
             role="slider"
             data-key=${light.entity}
@@ -952,13 +953,15 @@ export class RoomLightsCard extends LitElement {
         }
         const bar = event.currentTarget as HTMLElement;
         bar.setPointerCapture?.(event.pointerId);
-        this.drag = { entity, pct: pctAt(event, bar) };
+        this.drag = { entity, pct: pctAt(event, bar), x: event.clientX, moving: event.pointerType !== "touch" };
     }
 
     private dragMove = (event: PointerEvent): void => {
-        if (this.drag) {
-            this.drag = { ...this.drag, pct: pctAt(event, event.currentTarget as HTMLElement) };
+        const drag = this.drag;
+        if (!drag || (!drag.moving && Math.abs(event.clientX - drag.x) < TOUCH_SLACK_PX)) {
+            return;
         }
+        this.drag = { ...drag, moving: true, pct: pctAt(event, event.currentTarget as HTMLElement) };
     };
 
     /** The change is sent when the bar is let go, not while it moves, so a light gets one command per drag. */
